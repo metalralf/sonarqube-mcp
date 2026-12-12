@@ -23,6 +23,9 @@ Rewrite in TypeScript as a standards-compliant MCP server. **Breaking**: tool na
 - Removed shell command construction: processes run with `execFile` and argument arrays; the token reaches the scanner through the environment only.
 - Removed the unauthenticated REST API (`/tools/:name`) and the `sonar_raw` escape hatch.
 
+### Licensing
+- Licensed under CC BY-NC-ND 4.0 (`LICENSE`); previous releases had no license file.
+
 ### Removed
 - `sonar_raw`, `sonar_call_multiple`, the composite workflow tools, `sonar_setup_scanner`, `sonar_projects_create`, project config auto-detection.
 

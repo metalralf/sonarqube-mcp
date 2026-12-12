@@ -157,3 +157,19 @@ npm run build     # → dist/
 ```
 
 CI also runs an end-to-end job against a real SonarQube Community Build (`test/e2e/run.ts`). See [AGENTS.md](AGENTS.md) for the code layout and conventions.
+
+## License
+
+Code in this repository is licensed under
+**[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)**:
+free to use for personal and non-commercial purposes with attribution, but
+**no monetization and no distribution of modified versions** — you may not
+sell it, repackage it, offer it as a paid service, or include it in a
+commercial product (private patches for your own use are yours to keep).
+Copyright stays solely with the author, and — as Section 6(c) of the
+license itself allows — **future versions of this project may be released
+under different terms**; this is not a one-way door.
+
+Third-party dependencies (such as `@modelcontextprotocol/sdk` and `zod`, both
+MIT) are not part of this repository and remain under their own licenses,
+including where the Docker image bundles them.
