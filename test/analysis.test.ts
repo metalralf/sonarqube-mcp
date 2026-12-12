@@ -68,6 +68,7 @@ describe('sonar_run_analysis', () => {
     assert.ok(run.args.includes('-Dsonar.projectKey=demo'));
     assert.ok(run.args.includes('-Dsonar.sources=.'));
     assert.ok(run.args.includes('-Dsonar.working.directory=/usr/src/.scannerwork'));
+    if (process.getuid) assert.equal(run.args[run.args.indexOf('--user') + 1], `${process.getuid()}:${process.getgid!()}`);
     assert.ok(run.args.includes('-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info'));
     assert.equal(fake.last('/api/qualitygates/project_status')!.params.get('analysisId'), 'A1');
     await s.close();

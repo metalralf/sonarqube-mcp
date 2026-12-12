@@ -78,7 +78,7 @@ jobs:
       - name: Analyze this repository
         run: |
           set -o pipefail
-          docker run --rm --network=host -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
+          docker run --rm --network=host --user "$(id -u):$(id -g)" -e SONAR_USER_HOME=/tmp/.sonar -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
             -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:11.1 \
             -Dsonar.projectKey=sonarqube-mcp -Dsonar.sources=src -Dsonar.tests=test \
             -Dsonar.working.directory=/usr/src/.scannerwork | tee scan.log

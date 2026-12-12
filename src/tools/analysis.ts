@@ -75,6 +75,8 @@ export const runAnalysis = defineTool({
         'docker',
         [
           'run', '--rm', ...extraArgs,
+          // Run as the host user so the scanner can write to the mounted project and files stay owned by them.
+          ...(process.getuid && process.getgid ? ['--user', `${process.getuid()}:${process.getgid()}`, '-e', 'SONAR_USER_HOME=/tmp/.sonar'] : []),
           '-e', 'SONAR_TOKEN', '-e', 'SONAR_HOST_URL',
           '-v', `${dir}:/usr/src`, '-w', '/usr/src',
           ctx.config.analysis.image,
