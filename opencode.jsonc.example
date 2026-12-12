@@ -3,7 +3,7 @@
   "mcp": {
     "sonarqube": {
       "type": "local",
-      "command": ["npx", "-y", "github:metalralf/sonarqube-mcp"],
+      "command": ["npx", "-y", "github:metalralf/sonarqube-mcp#dist"],
       "enabled": true,
       "environment": {
         "SONARQUBE_URL": "http://localhost:9000",

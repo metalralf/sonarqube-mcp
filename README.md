@@ -17,7 +17,7 @@ claude mcp add sonarqube \
   -e SONARQUBE_URL=http://localhost:9000 \
   -e SONARQUBE_TOKEN=squ_... \
   -e SONARQUBE_PROJECT=my_project \
-  -- npx -y github:metalralf/sonarqube-mcp
+  -- npx -y github:metalralf/sonarqube-mcp#dist
 ```
 
 ### Claude Desktop, Cursor, VS Code and other clients
@@ -27,7 +27,7 @@ claude mcp add sonarqube \
   "mcpServers": {
     "sonarqube": {
       "command": "npx",
-      "args": ["-y", "github:metalralf/sonarqube-mcp"],
+      "args": ["-y", "github:metalralf/sonarqube-mcp#dist"],
       "env": {
         "SONARQUBE_URL": "http://localhost:9000",
         "SONARQUBE_TOKEN": "squ_...",
@@ -38,7 +38,7 @@ claude mcp add sonarqube \
 }
 ```
 
-To pin a release, append its tag, e.g. `github:metalralf/sonarqube-mcp#v2.0.0-alpha.1`. npx builds the server from source on first install.
+`#dist` is a prebuilt copy of `main`, published automatically on every push. To pin a release use its dist tag, e.g. `github:metalralf/sonarqube-mcp#dist-v2.0.0-alpha.1`.
 
 For **SonarQube Cloud** set `SONARQUBE_URL=https://sonarcloud.io` (or `https://sonarqube.us` for the US region) and `SONARQUBE_ORG=<your organization>`.
 
@@ -49,7 +49,7 @@ For **SonarQube Cloud** set `SONARQUBE_URL=https://sonarcloud.io` (or `https://s
   "mcp": {
     "sonarqube": {
       "type": "local",
-      "command": ["npx", "-y", "github:metalralf/sonarqube-mcp"],
+      "command": ["npx", "-y", "github:metalralf/sonarqube-mcp#dist"],
       "environment": { "SONARQUBE_URL": "http://localhost:9000", "SONARQUBE_TOKEN": "squ_...", "SONARQUBE_PROJECT": "my_project" }
     }
   }
@@ -146,6 +146,10 @@ Kubernetes: `helm install sonarqube-mcp ./charts/sonarqube-mcp --set sonarqubeUr
 - Issues use the Clean Code taxonomy: filter by `softwareQualities` and impact `severities` (`BLOCKER…INFO`); use the `accept` transition instead of `wontfix`.
 - Renamed variables: `SONARQUBE_API_TIMEOUT` → `SONARQUBE_TIMEOUT_MS`, `SONARQUBE_DOCKER_IMAGE` → `SONARQUBE_SCANNER_IMAGE`, `SONARQUBE_DISABLE_DOCKER=true` → `SONARQUBE_SCANNER=local`. Removed: `SONARQUBE_DOCKER_FLAGS`, `SONARQUBE_DOCKER_MOUNT_PATH`, `SONARQUBE_SOURCE_CONTEXT`.
 - Default auth scheme is now `bearer`.
+
+## Releases
+
+Pushing to `main` runs `.github/workflows/release.yml`, which publishes the prebuilt `dist` branch (what `npx …#dist` installs) and the container image `ghcr.io/metalralf/sonarqube-mcp` (`latest`, the package version, and `sha-<commit>`). Pushing a `vX.Y.Z` tag also creates the pinnable `dist-vX.Y.Z` tag.
 
 ## Development
 

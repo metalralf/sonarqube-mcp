@@ -101,14 +101,23 @@ jobs:
           SONARQUBE_PROJECT: sonarqube-mcp
 
   npx-install:
-    name: Install via npx from GitHub
+    name: Install via npx (dist package)
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: npx builds and runs this commit the way users install it
-        run: npx -y "github:${{ github.repository }}#${{ github.sha }}" --version
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Build the dist package into a local git repo and run it through npx
+        run: |
+          node scripts/make-dist.mjs "$RUNNER_TEMP/pkg"
+          cd "$RUNNER_TEMP/pkg"
+          git init -q && git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm dist
+          cd "$RUNNER_TEMP"
+          npx -y "git+file://$RUNNER_TEMP/pkg" --version
 
   docker:
     name: Docker image

@@ -45,11 +45,13 @@
    git push origin release/vX.Y.Z
    ```
 
-7. **Create GitHub Release** using the tag
+7. **Check the Release workflow**: it publishes `dist-vX.Y.Z` (pinnable npx install) and the `ghcr.io` image tags.
+
+8. **Create GitHub Release** using the tag
    - Title: `vX.Y.Z`
    - Description: paste CHANGELOG entry
 
-8. **Merge `release/vX.Y.Z` back to main** if any fixes were made on the release branch
+9. **Merge `release/vX.Y.Z` back to main** if any fixes were made on the release branch
 
 ## Post-release
 
