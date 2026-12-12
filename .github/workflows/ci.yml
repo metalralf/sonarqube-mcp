@@ -77,11 +77,13 @@ jobs:
           echo "SONARQUBE_TOKEN=$token" >> "$GITHUB_ENV"
       - name: Analyze this repository
         run: |
+          set -o pipefail
           docker run --rm --network=host -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
             -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:11.1 \
-            -Dsonar.projectKey=sonarqube-mcp -Dsonar.sources=src -Dsonar.tests=test -Dsonar.qualitygate.wait=false
-          sudo chown -R "$(id -u)" .scannerwork
-          task=$(sed -n 's/^ceTaskId=//p' .scannerwork/report-task.txt)
+            -Dsonar.projectKey=sonarqube-mcp -Dsonar.sources=src -Dsonar.tests=test \
+            -Dsonar.working.directory=/usr/src/.scannerwork | tee scan.log
+          task=$(sed -n 's/.*api\/ce\/task?id=\([A-Za-z0-9_-]*\).*/\1/p' scan.log | tail -1)
+          echo "task: $task"
           for i in $(seq 1 60); do
             s=$(curl -s -u "$SONARQUBE_TOKEN:" "http://localhost:9000/api/ce/task?id=$task" | sed -n 's/.*"status":"\([A-Z_]*\)".*/\1/p')
             echo "ce task: $s"

@@ -73,7 +73,15 @@ export const runAnalysis = defineTool({
       // The token is passed by name (-e SONAR_TOKEN) so it never appears on a command line.
       result = await ctx.exec(
         'docker',
-        ['run', '--rm', ...extraArgs, '-e', 'SONAR_TOKEN', '-e', 'SONAR_HOST_URL', '-v', `${dir}:/usr/src`, '-w', '/usr/src', ctx.config.analysis.image, ...scannerArgs],
+        [
+          'run', '--rm', ...extraArgs,
+          '-e', 'SONAR_TOKEN', '-e', 'SONAR_HOST_URL',
+          '-v', `${dir}:/usr/src`, '-w', '/usr/src',
+          ctx.config.analysis.image,
+          // The image's default working directory is outside the mount; keep report-task.txt where we can read it.
+          '-Dsonar.working.directory=/usr/src/.scannerwork',
+          ...scannerArgs,
+        ],
         { cwd: dir, env, timeoutMs: ctx.config.analysis.timeoutMs },
       );
     } else {
@@ -99,6 +107,7 @@ export const runAnalysis = defineTool({
     }
 
     const report = readReportTask(dir);
+    report.ceTaskId ??= /api\/ce\/task\?id=([\w-]+)/.exec(result.stdout)?.[1];
     if (!args.wait || !report.ceTaskId) {
       return { success: true, scanner, durationSec, ceTaskId: report.ceTaskId ?? null, dashboard: report.dashboardUrl ?? null };
     }

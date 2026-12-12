@@ -46,7 +46,7 @@ export function resolveProjectDir(input: string, roots: readonly string[]): stri
 }
 
 /** Properties the agent may not set: credentials and the target server come from this server's own configuration. */
-const FORBIDDEN_PROPERTIES = /^sonar\.(token|login|password|host\.url|scanner\.(proxy|truststore|keystore)[a-zA-Z.]*|ws\.timeout)$/;
+const FORBIDDEN_PROPERTIES = /^sonar\.(token|login|password|host\.url|scanner\.(proxy|truststore|keystore)[a-zA-Z.]*|ws\.timeout|working\.directory)$/;
 const PROPERTY_KEY = /^sonar\.[A-Za-z0-9_.-]+$/;
 
 export function scannerProperties(props: Record<string, string>): string[] {

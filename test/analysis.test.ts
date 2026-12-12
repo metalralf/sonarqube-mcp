@@ -26,7 +26,7 @@ describe('analysis safety', () => {
 
   it('refuses credential and host overrides and odd keys', () => {
     assert.deepEqual(scannerProperties({ 'sonar.sources': 'src' }), ['-Dsonar.sources=src']);
-    for (const key of ['sonar.token', 'sonar.login', 'sonar.host.url', 'sonar.scanner.proxyHost']) {
+    for (const key of ['sonar.token', 'sonar.login', 'sonar.host.url', 'sonar.scanner.proxyHost', 'sonar.working.directory']) {
       assert.throws(() => scannerProperties({ [key]: 'x' }), /cannot be set/);
     }
     assert.throws(() => scannerProperties({ 'evil; rm -rf /': 'x' }), /only sonar\.\* keys/);
@@ -67,6 +67,7 @@ describe('sonar_run_analysis', () => {
     assert.equal(run.env.SONAR_TOKEN, 'squ_test');
     assert.ok(run.args.includes('-Dsonar.projectKey=demo'));
     assert.ok(run.args.includes('-Dsonar.sources=.'));
+    assert.ok(run.args.includes('-Dsonar.working.directory=/usr/src/.scannerwork'));
     assert.ok(run.args.includes('-Dsonar.javascript.lcov.reportPaths=coverage/lcov.info'));
     assert.equal(fake.last('/api/qualitygates/project_status')!.params.get('analysisId'), 'A1');
     await s.close();
