@@ -23,7 +23,7 @@
    ```
    npm run typecheck
    npm test
-   npm run coverage:check
+   npm run build
    ```
 
 3. **Update CHANGELOG.md**
@@ -32,9 +32,9 @@
    - Reference commit hashes or PR numbers
 
 4. **Bump version** in these files:
-   - `package.json` — `version` field
-   - `src/index.mjs` — `version` string
-   - `README.md` — `#version` badge
+   - `package.json` and `package-lock.json` — `version` field (the server reads its version from package.json)
+   - `charts/sonarqube-mcp/Chart.yaml` — `version` and `appVersion`
+   - `README.md` — pinned `#vX.Y.Z` in install snippets
 
 5. **Commit** as `chore: bump to vX.Y.Z`
 
@@ -53,5 +53,4 @@
 
 ## Post-release
 
-- Update the `#version` badge in README if needed
 - Start the next iteration on main

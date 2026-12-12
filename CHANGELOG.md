@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.0.0-alpha.1 (unreleased)
+
+Rewrite in TypeScript as a standards-compliant MCP server. **Breaking**: tool names, environment variables and the HTTP interface changed; see "Migrating from 1.x" in the README.
+
+### Added
+- MCP Streamable HTTP transport at `/mcp` (stateless), with required bearer auth (`SONARQUBE_MCP_AUTH_TOKEN`) and Host/Origin validation against DNS rebinding.
+- Tool annotations (`readOnlyHint`, `destructiveHint`, …), titles, `structuredContent` and cursor pagination on every list tool.
+- Prompts: `fix-quality-gate`, `fix-file-issues`, `security-review`; server `instructions` describing the workflow.
+- Clean Code taxonomy filters (software qualities, impact severities, issue statuses) and the `accept` transition.
+- `sonar_find_files` ranks files by any metric via `api/measures/component_tree`, including new-code metrics.
+- Startup config validation with actionable errors; SonarQube Cloud organization support across tools.
+- GitHub Actions CI: typecheck, tests on Node 22/24, Node 20 runtime check, Docker image, Helm lint, and an end-to-end run against SonarQube Community Build.
+
+### Changed
+- 43 overlapping tools consolidated into 15 focused tools (+1 opt-in analysis tool).
+- Default auth scheme is `bearer`. GET requests have timeouts and retry on 429/5xx; POSTs are never retried.
+- Local analysis is an opt-in `analysis` toolset, stdio-only, confined to `SONARQUBE_ANALYSIS_ROOTS`.
+- Docker image builds from source, runs as non-root, and serves MCP over HTTP; Helm chart stores credentials in a Secret.
+
+### Security
+- Removed shell command construction: processes run with `execFile` and argument arrays; the token reaches the scanner through the environment only.
+- Removed the unauthenticated REST API (`/tools/:name`) and the `sonar_raw` escape hatch.
+
+### Removed
+- `sonar_raw`, `sonar_call_multiple`, the composite workflow tools, `sonar_setup_scanner`, `sonar_projects_create`, project config auto-detection.
+
 ## 1.7.0 (2026-07-07)
 
 - **`sonar_call_multiple`** — batch meta-tool: execute tools in linear order, capped at 25, consecutive dedup, recursion guard (in `READ_ONLY_TOOLS`)

@@ -1,21 +1,36 @@
 {
   "name": "sonarqube-mcp",
-  "version": "1.7.0",
+  "version": "2.0.0-alpha.1",
+  "description": "Model Context Protocol server for SonarQube Server, Community Build and SonarQube Cloud",
   "type": "module",
-  "bin": {
-    "sonarqube-mcp": "src/index.mjs"
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/metalralf/sonarqube-mcp.git"
   },
-  "engines": {
-    "node": ">=18"
-  },
-  "files": [
-    "src"
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "sonarqube",
+    "sonarcloud",
+    "code-quality"
   ],
+  "bin": {
+    "sonarqube-mcp": "dist/index.js"
+  },
+  "main": "dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "test": "node --test",
-    "coverage": "c8 node --test",
-    "coverage:check": "c8 --reporter=json node --test 2>/dev/null && c8 check-coverage --exclude 'test/**' --exclude 'coverage-all/**' --lines 100 --functions 100 --branches 85",
-    "typecheck": "tsc --noEmit"
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --experimental-strip-types \"test/**/*.test.ts\"",
+    "start": "node dist/index.js",
+    "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
+    "prepack": "npm run build"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
@@ -23,8 +38,6 @@
   },
   "devDependencies": {
     "@types/node": "^25.9.3",
-    "c8": "^11.0.0",
-    "sonar-scanner": "^3.1.0",
     "typescript": "^6.0.3"
   }
 }
