@@ -2,7 +2,7 @@
   "mcpServers": {
     "sonarqube": {
       "command": "npx",
-      "args": ["-y", "github:metalralf/sonarqube-mcp#v2"],
+      "args": ["-y", "github:metalralf/sonarqube-mcp"],
       "env": {
         "SONARQUBE_URL": "http://localhost:9000",
         "SONARQUBE_TOKEN": "squ_...",

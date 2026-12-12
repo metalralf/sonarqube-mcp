@@ -17,7 +17,7 @@ claude mcp add sonarqube \
   -e SONARQUBE_URL=http://localhost:9000 \
   -e SONARQUBE_TOKEN=squ_... \
   -e SONARQUBE_PROJECT=my_project \
-  -- npx -y github:metalralf/sonarqube-mcp#v2
+  -- npx -y github:metalralf/sonarqube-mcp
 ```
 
 ### Claude Desktop, Cursor, VS Code and other clients
@@ -27,7 +27,7 @@ claude mcp add sonarqube \
   "mcpServers": {
     "sonarqube": {
       "command": "npx",
-      "args": ["-y", "github:metalralf/sonarqube-mcp#v2"],
+      "args": ["-y", "github:metalralf/sonarqube-mcp"],
       "env": {
         "SONARQUBE_URL": "http://localhost:9000",
         "SONARQUBE_TOKEN": "squ_...",
@@ -38,6 +38,8 @@ claude mcp add sonarqube \
 }
 ```
 
+To pin a release, append its tag, e.g. `github:metalralf/sonarqube-mcp#v2.0.0-alpha.1`. npx builds the server from source on first install.
+
 For **SonarQube Cloud** set `SONARQUBE_URL=https://sonarcloud.io` (or `https://sonarqube.us` for the US region) and `SONARQUBE_ORG=<your organization>`.
 
 ### opencode
@@ -47,7 +49,7 @@ For **SonarQube Cloud** set `SONARQUBE_URL=https://sonarcloud.io` (or `https://s
   "mcp": {
     "sonarqube": {
       "type": "local",
-      "command": ["npx", "-y", "github:metalralf/sonarqube-mcp#v2"],
+      "command": ["npx", "-y", "github:metalralf/sonarqube-mcp"],
       "environment": { "SONARQUBE_URL": "http://localhost:9000", "SONARQUBE_TOKEN": "squ_...", "SONARQUBE_PROJECT": "my_project" }
     }
   }

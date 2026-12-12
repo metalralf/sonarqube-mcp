@@ -100,6 +100,16 @@ jobs:
           SONARQUBE_URL: http://localhost:9000
           SONARQUBE_PROJECT: sonarqube-mcp
 
+  npx-install:
+    name: Install via npx from GitHub
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: npx builds and runs this commit the way users install it
+        run: npx -y "github:${{ github.repository }}#${{ github.sha }}" --version
+
   docker:
     name: Docker image
     runs-on: ubuntu-latest
