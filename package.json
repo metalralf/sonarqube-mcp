@@ -2,7 +2,7 @@
   "name": "sonarqube-mcp",
   "version": "2.0.0-alpha.1",
   "description": "Model Context Protocol server for SonarQube Server, Community Build and SonarQube Cloud",
-  "license": "CC-BY-NC-ND-4.0",
+  "license": "Elastic-2.0",
   "type": "module",
   "repository": {
     "type": "git",

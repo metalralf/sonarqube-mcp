@@ -78,4 +78,4 @@ jobs:
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
-            org.opencontainers.image.licenses=CC-BY-NC-ND-4.0
+            org.opencontainers.image.licenses=Elastic-2.0

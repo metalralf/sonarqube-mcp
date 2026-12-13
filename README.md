@@ -166,16 +166,14 @@ CI also runs an end-to-end job against a real SonarQube Community Build (`test/e
 
 ## License
 
-Code in this repository is licensed under
-**[CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/)**:
-free to use for personal and non-commercial purposes with attribution, but
-**no monetization and no distribution of modified versions** — you may not
-sell it, repackage it, offer it as a paid service, or include it in a
-commercial product (private patches for your own use are yours to keep).
-Copyright stays solely with the author, and — as Section 6(c) of the
-license itself allows — **future versions of this project may be released
-under different terms**; this is not a one-way door.
+Licensed under the **[Elastic License 2.0](https://www.elastic.co/licensing/elastic-license)** (ELv2); see `LICENSE` and `NOTICE`.
 
-Third-party dependencies (such as `@modelcontextprotocol/sdk` and `zod`, both
-MIT) are not part of this repository and remain under their own licenses,
-including where the Docker image bundles them.
+In plain terms (the license text is what counts):
+
+- **Companies and individuals can use it for free**, including commercially and in production, and can modify it.
+- You may redistribute it, modified or not, as long as the license and copyright notices stay intact.
+- You may **not** offer it to third parties as a hosted or managed service that gives them access to a substantial part of its functionality.
+
+Copyright stays with the author, and future versions may be released under different terms.
+
+Third-party dependencies (such as `@modelcontextprotocol/sdk` and `zod`, both MIT) are not part of this repository and remain under their own licenses, including where the Docker image bundles them.
