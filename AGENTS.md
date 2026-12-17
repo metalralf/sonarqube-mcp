@@ -15,6 +15,7 @@ src/
   config.ts            Env parsing/validation (zod). All config lives here
   server.ts            createServer()/startServer(): tools, prompts, resources, error mapping
   normalize.ts         Repairs loosely-typed tool arguments on incoming messages
+  project.ts           Detects the project key from sonar-project.properties / SonarLint connected mode
   text.ts              Linear-time string helpers (no backtracking regexes)
   logger.ts            stderr logger (stdout is reserved for JSON-RPC)
   sonar/client.ts      SonarClient: auth, timeouts, GET retries, SonarApiError + hints

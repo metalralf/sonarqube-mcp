@@ -9,7 +9,7 @@ import { VERSION, startServer, type ServerDeps } from '../server.ts';
 
 const MAX_BODY = 1024 * 1024;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
-const CORS_HEADERS = 'content-type, authorization, mcp-session-id, mcp-protocol-version, last-event-id, x-sonarqube-toolsets, x-sonarqube-read-only';
+const CORS_HEADERS = 'content-type, authorization, mcp-session-id, mcp-protocol-version, last-event-id, x-sonarqube-toolsets, x-sonarqube-read-only, x-sonarqube-project';
 
 export interface HttpServerHandle {
   server: Server;
@@ -46,9 +46,17 @@ function rpcError(res: ServerResponse, status: number, message: string, headers:
  * X-Sonarqube-Toolsets: issues,rules  and/or  X-Sonarqube-Read-Only: true.
  * Headers can only narrow the server's configuration, never widen it.
  */
-export function narrowConfig(config: Config, toolsetsHeader: string | string[] | undefined, readOnlyHeader: string | string[] | undefined): Config {
+export function narrowConfig(
+  config: Config,
+  toolsetsHeader: string | string[] | undefined,
+  readOnlyHeader: string | string[] | undefined,
+  projectHeader?: string | string[] | undefined,
+): Config {
   const ts = Array.isArray(toolsetsHeader) ? toolsetsHeader.join(',') : toolsetsHeader;
   const ro = Array.isArray(readOnlyHeader) ? readOnlyHeader[0] : readOnlyHeader;
+  const project = (Array.isArray(projectHeader) ? projectHeader[0] : projectHeader)?.trim();
+  if (project !== undefined && !/^[\w.:-]{1,400}$/.test(project)) throw new Error('X-Sonarqube-Project must be a project key (letters, digits, - _ . :).');
+  if (project) config = { ...config, defaultProject: project };
   if (!ts && !ro) return config;
   let toolsets = config.toolsets;
   if (ts) {
@@ -161,7 +169,7 @@ export async function startHttpServer(config: Config, logger: Logger, deps: Serv
 
     let requestConfig = config;
     try {
-      requestConfig = narrowConfig(config, req.headers['x-sonarqube-toolsets'], req.headers['x-sonarqube-read-only']);
+      requestConfig = narrowConfig(config, req.headers['x-sonarqube-toolsets'], req.headers['x-sonarqube-read-only'], req.headers['x-sonarqube-project']);
     } catch (err) {
       return json(res, 400, { jsonrpc: '2.0', error: { code: -32602, message: (err as Error).message }, id: null }, cors);
     }

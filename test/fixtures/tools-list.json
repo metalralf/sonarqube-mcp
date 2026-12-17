@@ -2,7 +2,7 @@
   {
     "name": "sonar_server_info",
     "title": "Server and connection info",
-    "description": "Check the connection: whether SonarQube is reachable and UP, its version and edition, whether the token is valid, and how this MCP server is configured (default project, toolsets, read-only). Call this first when other tools fail.",
+    "description": "Check the connection: whether SonarQube is reachable and UP, its version and edition, whether the token is valid, and how this MCP server is configured (current project and where it was found, toolsets, writes). Call this first when other tools fail.",
     "annotations": {
       "title": "Server and connection info",
       "readOnlyHint": true,
@@ -50,7 +50,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "branch": {
         "type": "string",
@@ -75,7 +75,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       }
     }
   },
@@ -92,7 +92,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "branch": {
         "type": "string",
@@ -281,7 +281,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "branch": {
         "type": "string",
@@ -424,7 +424,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "file": {
         "type": "string",
@@ -473,7 +473,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "file": {
         "type": "string",
@@ -502,7 +502,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "file": {
         "type": "string",
@@ -544,7 +544,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "metric": {
         "type": "string",
@@ -598,7 +598,7 @@
     "params": {
       "projectKey": {
         "type": "string",
-        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+        "description": "Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys."
       },
       "metrics": {
         "type": "array",
@@ -636,13 +636,11 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "required": [
-      "projectDir"
-    ],
+    "required": [],
     "params": {
       "projectDir": {
         "type": "string",
-        "description": "Project directory: absolute, or relative to the first analysis root."
+        "description": "Project directory: absolute, or relative to the first analysis root. Defaults to the current project folder."
       },
       "projectKey": {
         "type": "string",

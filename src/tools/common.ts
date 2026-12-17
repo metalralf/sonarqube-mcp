@@ -2,6 +2,7 @@ import * as z from 'zod';
 import type { ToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { Config, Toolset } from '../config.ts';
 import type { ExecFn } from '../analysis/scanner.ts';
+import type { Detection } from '../project.ts';
 import type { Logger } from '../logger.ts';
 import type { SonarClient } from '../sonar/client.ts';
 import { stripTags, trimLineEnds } from '../text.ts';
@@ -12,6 +13,8 @@ export interface ToolContext {
   logger: Logger;
   /** Process runner for the analysis toolset; replaceable in tests. */
   exec: ExecFn;
+  /** The project found in the workspace (sonar-project.properties etc.) when none is configured. */
+  detection?: Detection;
 }
 
 /** Per-call facilities from the MCP request: cancellation and progress reporting. */
@@ -54,7 +57,7 @@ export const projectKey = z
   .string()
   .min(1)
   .optional()
-  .describe('Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.');
+  .describe("Project key. Omit to use the current project (SONARQUBE_PROJECT, or sonar.projectKey in the workspace's sonar-project.properties). sonar_list_projects lists keys.");
 
 export const branch = z.string().min(1).optional().describe('Branch name. Omit for the main branch. Not combinable with pullRequest.');
 export const pullRequest = z.string().min(1).optional().describe('Pull request ID. Not combinable with branch.');
@@ -84,9 +87,18 @@ export const file = z
 // ---------------------------------------------------------------------------
 
 export function resolveProject(key: string | undefined, ctx: ToolContext): string {
-  const resolved = key ?? ctx.config.defaultProject;
-  if (!resolved) throw new UserError('projectKey is required: pass it, or set SONARQUBE_PROJECT.');
-  return resolved;
+  const d = ctx.detection;
+  const resolved = key ?? ctx.config.defaultProject ?? (d && 'project' in d ? d.project.key : undefined);
+  if (resolved) return resolved;
+  if (d && 'ambiguous' in d) {
+    throw new UserError(
+      `Several projects are open: ${d.ambiguous.map((p) => `${p.key} (${p.source})`).join(', ')}. Pass projectKey to pick one.`,
+    );
+  }
+  const searched = d && 'searched' in d && d.searched.length ? ` (looked in ${d.searched.join(', ')})` : '';
+  throw new UserError(
+    `projectKey is required: pass it, set SONARQUBE_PROJECT, or add sonar.projectKey to the project's sonar-project.properties${searched}. sonar_list_projects lists the keys.`,
+  );
 }
 
 export function componentKey(fileOrKey: string, project: string | undefined, ctx: ToolContext): string {

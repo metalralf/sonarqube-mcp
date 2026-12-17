@@ -110,6 +110,9 @@ jobs:
           node -e "process.exit(Number('${coverage}') >= 90 ? 0 : 1)" || { echo 'coverage did not reach SonarQube'; exit 1; }
           node dist/index.js health --json | node -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); if (j.schemaVersion!==1||!j.result.qualityGate) process.exit(1)"
           node dist/index.js issues --limit 5
+          # No SONARQUBE_PROJECT: the key comes from the project folder's sonar-project.properties.
+          mkdir -p "$RUNNER_TEMP/other-project" && printf 'sonar.projectKey=sonarqube-mcp\n' > "$RUNNER_TEMP/other-project/sonar-project.properties"
+          (cd "$RUNNER_TEMP/other-project" && env -u SONARQUBE_PROJECT node "$GITHUB_WORKSPACE/dist/index.js" health | tee /dev/stderr | grep -q '(sonarqube-mcp)')
         env:
           SONARQUBE_URL: http://localhost:9000
           SONARQUBE_PROJECT: sonarqube-mcp

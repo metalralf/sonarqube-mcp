@@ -28,6 +28,8 @@ Rewrite in TypeScript as a standards-compliant MCP server. **Breaking**: tool na
 - MCP resources: `sonarqube://rules/{ruleKey}` and `sonarqube://projects/{projectKey}/health`.
 - `review-pull-request` prompt.
 
+- One configuration for many projects (#20): with no `SONARQUBE_PROJECT`, the project comes from the client's workspace folders (MCP roots) or `SONARQUBE_PROJECT_DIR`, via `sonar-project.properties` or SonarLint connected mode; `X-Sonarqube-Project` header over HTTP; the CLI uses the current folder. `SONARQUBE_ENABLE_ANALYSIS=true` switches on the analysis toolset.
+
 ### Changed
 - Write tools that change SonarQube are opt-in (`SONARQUBE_ENABLE_WRITES=true`) and are not registered otherwise.
 - HTTP Origin policy accepts desktop-client origins on a public bind with bearer auth and no allowlist (cf. SonarSource/sonarqube-mcp-server#462).

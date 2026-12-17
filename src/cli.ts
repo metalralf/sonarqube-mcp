@@ -6,6 +6,7 @@ import { VERSION, createContext, type ServerDeps } from './server.ts';
 import { SonarApiError } from './sonar/client.ts';
 import { UserError, type ToolDefinition } from './tools/common.ts';
 import { searchIssues } from './tools/issues.ts';
+import { detectFromDirs } from './project.ts';
 import { projectHealth } from './tools/projects.ts';
 
 /**
@@ -40,7 +41,7 @@ Usage:
   sonarqube-mcp issues [options]    Open issues, most severe first
 
 Options:
-  -p, --project <key>       Project key (default: SONARQUBE_PROJECT)
+  -p, --project <key>       Project key (default: SONARQUBE_PROJECT, then sonar.projectKey in ./sonar-project.properties)
   -b, --branch <name>       Branch
       --pull-request <id>   Pull request
       --json                Machine-readable output (versioned, see schemaVersion)
@@ -61,6 +62,7 @@ async function runTool(tool: ToolDefinition<any>, args: Record<string, unknown>,
   const parsed = z.object(tool.input).safeParse(args);
   if (!parsed.success) throw new UserError(parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
   const ctx = createContext(config, deps);
+  if (!config.defaultProject) ctx.detection = detectFromDirs([config.projectDir]);
   return tool.handler(parsed.data, ctx, { signal: new AbortController().signal, progress: async () => {} });
 }
 

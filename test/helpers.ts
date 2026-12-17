@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { ListRootsRequestSchema, type CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { pathToFileURL } from 'node:url';
 import type { ExecFn } from '../src/analysis/scanner.ts';
 import { loadConfig } from '../src/config.ts';
 import { startServer } from '../src/server.ts';
@@ -43,11 +44,14 @@ export const baseEnv = {
   SONARQUBE_TIMEOUT_MS: '1000',
 };
 
-export async function connect(opts: { env?: Record<string, string>; fetch: typeof fetch; exec?: ExecFn }) {
+export async function connect(opts: { env?: Record<string, string>; fetch: typeof fetch; exec?: ExecFn; roots?: string[] }) {
   const config = loadConfig({ ...baseEnv, ...opts.env });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await startServer(config, serverTransport, { fetch: opts.fetch, ...(opts.exec ? { exec: opts.exec } : {}) });
-  const client = new Client({ name: 'test', version: '0' });
+  // A client that shares workspace folders (MCP roots), when the test asks for one.
+  let roots = opts.roots;
+  const client = new Client({ name: 'test', version: '0' }, roots ? { capabilities: { roots: { listChanged: true } } } : {});
+  if (roots) client.setRequestHandler(ListRootsRequestSchema, async () => ({ roots: (roots ?? []).map((r) => ({ uri: pathToFileURL(r).href })) }));
   await client.connect(clientTransport);
 
   return {
@@ -62,6 +66,10 @@ export async function connect(opts: { env?: Record<string, string>; fetch: typeo
       const res = (await client.callTool({ name, arguments: args })) as CallToolResult;
       if (!res.isError) throw new Error(`expected ${name} to fail, got ${JSON.stringify(res.structuredContent)}`);
       return (res.content[0] as { text: string }).text;
+    },
+    async setRoots(next: string[]) {
+      roots = next;
+      await client.sendRootsListChanged();
     },
     close: () => client.close(),
   };

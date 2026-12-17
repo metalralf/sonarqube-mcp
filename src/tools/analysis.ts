@@ -217,7 +217,7 @@ export const runAnalysis = defineTool({
     'Analyze a local project directory with SonarScanner (Docker image or sonar-scanner on PATH), wait for SonarQube to process it, and return the quality gate. Analyses of real projects often outlast one call: if it is still running you get a jobId; call sonar_get_analysis_status with it. Uses sonar-project.properties when present. Build compiled languages (Java, C#, C++) and generate coverage reports first. Only directories under SONARQUBE_ANALYSIS_ROOTS are allowed.',
   annotations: { ...WRITE, idempotentHint: true },
   input: {
-    projectDir: z.string().min(1).describe('Project directory: absolute, or relative to the first analysis root.'),
+    projectDir: z.string().min(1).optional().describe('Project directory: absolute, or relative to the first analysis root. Defaults to the current project folder.'),
     projectKey: z.string().min(1).optional().describe('Defaults to sonar-project.properties, then SONARQUBE_PROJECT.'),
     sources: z.string().optional().describe('Comma-separated source directories (default from sonar-project.properties, else ".").'),
     tests: z.string().optional().describe('Comma-separated test directories.'),
@@ -229,7 +229,7 @@ export const runAnalysis = defineTool({
   },
   async handler(args, ctx, extra) {
     if (!ctx.client.hasToken) throw new UserError('SONARQUBE_TOKEN is required to run an analysis.');
-    const dir = resolveProjectDir(args.projectDir, ctx.config.analysis.roots);
+    const dir = resolveProjectDir(args.projectDir ?? ctx.config.analysis.roots[0] ?? ctx.config.projectDir, ctx.config.analysis.roots);
     const hasProps = existsSync(join(dir, 'sonar-project.properties'));
     if (!args.projectKey && !hasProps && !ctx.config.defaultProject) {
       throw new UserError('projectKey is required: pass it, add sonar-project.properties, or set SONARQUBE_PROJECT.');

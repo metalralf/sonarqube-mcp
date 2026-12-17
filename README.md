@@ -22,6 +22,24 @@ The plugin sets up the server and adds skills that drive it: fixing a failing qu
 
 Claude Code then asks for your SonarQube URL and token; the token is kept in Claude Code's credential store, not in a config file. Change the settings later with `/plugin configure sonarqube-mcp@metalralf-sonarqube`. The skills are `/sonarqube-mcp:fix-quality-gate`, `/sonarqube-mcp:triage-issues`, `/sonarqube-mcp:review-pull-request` and `/sonarqube-mcp:security-review`, and Claude also picks them up on its own when a request matches.
 
+### One setup for all your projects
+
+You don't need one server entry per project. Leave `SONARQUBE_PROJECT` unset and the server works out the project for whatever you're working on, in this order:
+
+1. a `projectKey` argument in the tool call;
+2. `SONARQUBE_PROJECT`, if set;
+3. the workspace folders your client shares with the server (MCP roots), then `SONARQUBE_PROJECT_DIR` (default: the server's working directory), looking for `sonar.projectKey` in `sonar-project.properties` or `projectKey` in SonarLint's `.sonarlint/connectedMode.json`, from that folder up to the repository root.
+
+So adding a project is one file in that project:
+
+```properties
+# sonar-project.properties
+sonar.projectKey=my-shop
+sonar.sources=src
+```
+
+`sonar_server_info` shows which project is in use and where it was found. With several workspace folders that name different projects, tools ask for `projectKey` instead of guessing. The Claude Code plugin passes Claude Code's project folder automatically. For a shared HTTP server, each client sends `X-Sonarqube-Project: <key>`. The CLI uses the folder you run it in.
+
 ### Claude Code (server only)
 
 ```bash
@@ -133,7 +151,8 @@ All configuration is through environment variables and is validated at startup; 
 | `SONARQUBE_URL` | `http://localhost:9000` | Server URL |
 | `SONARQUBE_TOKEN` | — | User token. Without it requests are anonymous (public projects only) |
 | `SONARQUBE_ORG` | — | SonarQube Cloud organization (`SONARQUBE_ORGANIZATION` also accepted) |
-| `SONARQUBE_PROJECT` | — | Default `projectKey` |
+| `SONARQUBE_PROJECT` | — | Fixed project key. Leave unset to detect it per project (see "One setup for all your projects") |
+| `SONARQUBE_PROJECT_DIR` | working directory | Folder to look in for the project's `sonar-project.properties` |
 | `SONARQUBE_AUTH_SCHEME` | `bearer` | `bearer` (falls back to Basic automatically for SonarQube before 10.0) or `basic` |
 | `SONARQUBE_TOOLSETS` | all but `analysis` | Comma-separated: `system,projects,issues,hotspots,rules,code,measures,analysis` |
 | `SONARQUBE_ENABLE_WRITES` | `false` | Register tools that change SonarQube (issue transitions and comments, hotspot reviews) |
@@ -144,11 +163,11 @@ All configuration is through environment variables and is validated at startup; 
 
 ### Local analysis (opt-in)
 
-Enable with `SONARQUBE_TOOLSETS=system,projects,issues,hotspots,rules,code,measures,analysis`. Only available over stdio.
+Enable with `SONARQUBE_ENABLE_ANALYSIS=true` (or list `analysis` in `SONARQUBE_TOOLSETS`). Only available over stdio. `projectDir` defaults to the current project folder.
 
 | Variable | Default | |
 |---|---|---|
-| `SONARQUBE_ANALYSIS_ROOTS` | current directory | Comma-separated directories the agent may analyze. Paths are resolved through symlinks |
+| `SONARQUBE_ANALYSIS_ROOTS` | `SONARQUBE_PROJECT_DIR` | Comma-separated directories the agent may analyze. Paths are resolved through symlinks |
 | `SONARQUBE_SCANNER` | `auto` | `docker`, `local` (`sonar-scanner` on PATH) or `auto` (Docker if available) |
 | `SONARQUBE_SCANNER_IMAGE` | `sonarsource/sonar-scanner-cli:11.1` | Pinned scanner image |
 | `SONARQUBE_SCANNER_TIMEOUT_MS` | `600000` | Scanner timeout |
@@ -170,7 +189,7 @@ Run one server for a team, or behind your platform's gateway:
 
 Origin policy: loopback origins are always accepted. On a loopback bind with no allowlist, nothing else is. On a public bind with bearer auth and no allowlist, any origin is accepted, because a web page would still need the token and desktop clients (Electron apps, IDE webviews) send their own origins.
 
-Clients can ask for fewer tools per request with `X-Sonarqube-Toolsets: issues,rules` and `X-Sonarqube-Read-Only: true`. These headers only narrow what the server offers; they can't widen it.
+Clients can ask for fewer tools per request with `X-Sonarqube-Toolsets: issues,rules` and `X-Sonarqube-Read-Only: true`. These headers only narrow what the server offers; they can't widen it. `X-Sonarqube-Project: <key>` sets the default project for that client.
 
 The HTTP server is stateless (no sessions), so it scales horizontally. `GET /healthz` is unauthenticated. Terminate TLS in front of it.
 

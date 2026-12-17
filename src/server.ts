@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
+import { RootsListChangedNotificationSchema, type CallToolResult, type ServerNotification, type ServerRequest } from '@modelcontextprotocol/sdk/types.js';
+import { fileURLToPath } from 'node:url';
+import { detectFromDirs } from './project.ts';
 import * as z from 'zod';
 import { execProcess, type ExecFn } from './analysis/scanner.ts';
 import type { Config } from './config.ts';
@@ -92,8 +94,8 @@ export function createContext(config: Config, deps: ServerDeps = {}): ToolContex
 export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
   const ctx = createContext(config, deps);
   const logger = ctx.logger;
-
   const server = new McpServer({ name: 'sonarqube-mcp', title: 'SonarQube', version: VERSION }, { instructions: INSTRUCTIONS });
+  const ensureProject = projectDetector(server, ctx);
 
   for (const tool of enabledTools(config)) {
     server.registerTool(
@@ -117,6 +119,7 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
           },
         };
         try {
+          await ensureProject();
           const data = await tool.handler(args as never, ctx, extra);
           logger.debug(`${tool.name} ok in ${Date.now() - started} ms`);
           // Serialize once so the text and structured forms are identical and free of undefined fields.
@@ -131,8 +134,38 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
   }
 
   registerPrompts(server, config);
-  registerResources(server, ctx);
+  registerResources(server, ctx, ensureProject);
   return server;
+}
+
+/**
+ * Finds the current project when none is configured: in the client's workspace folders (MCP roots)
+ * if it shares them, otherwise in SONARQUBE_PROJECT_DIR / the working directory. The result is
+ * cached until the client reports that its roots changed. Off in HTTP mode, where the server's
+ * disk is not the user's (clients send X-Sonarqube-Project instead).
+ */
+function projectDetector(server: McpServer, ctx: ToolContext): () => Promise<void> {
+  const { config } = ctx;
+  if (config.defaultProject || config.transport === 'http') return async () => {};
+  server.server.setNotificationHandler(RootsListChangedNotificationSchema, async () => {
+    ctx.detection = undefined;
+  });
+  return async () => {
+    if (ctx.detection) return;
+    const dirs: string[] = [];
+    if (server.server.getClientCapabilities()?.roots) {
+      try {
+        const { roots } = await server.server.listRoots(undefined, { timeout: 5000 });
+        for (const r of roots) if (r.uri.startsWith('file:')) dirs.push(fileURLToPath(r.uri));
+      } catch (err) {
+        ctx.logger.debug(`roots/list failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    if (!dirs.length) dirs.push(config.projectDir);
+    ctx.detection = detectFromDirs(dirs);
+    const d = ctx.detection;
+    ctx.logger.info('project' in d ? `project ${d.project.key} from ${d.project.source}` : 'ambiguous' in d ? 'several projects open; tools need projectKey' : `no project found in ${d.searched.join(', ')}`);
+  };
 }
 
 const NO_CALL_EXTRA: CallExtra = { signal: new AbortController().signal, progress: async () => {} };
@@ -141,7 +174,7 @@ const NO_CALL_EXTRA: CallExtra = { signal: new AbortController().signal, progres
  * Read-only views as MCP resources, so clients that browse resources (resource pickers, mcpfs
  * mounts) can attach a rule explanation or a project's health without a tool call.
  */
-function registerResources(server: McpServer, ctx: ToolContext) {
+function registerResources(server: McpServer, ctx: ToolContext, ensureProject: () => Promise<void>) {
   const { config } = ctx;
   const asText = async (uri: URL, run: () => Promise<Record<string, unknown>>, render: (d: Record<string, unknown>) => string, mimeType: string) => {
     try {
@@ -174,17 +207,14 @@ function registerResources(server: McpServer, ctx: ToolContext) {
       'project-health',
       new ResourceTemplate('sonarqube://projects/{projectKey}/health', {
         // Listing the default project makes the resource discoverable without knowing a key.
-        list: config.defaultProject
-          ? async () => ({
-              resources: [
-                {
-                  uri: `sonarqube://projects/${encodeURIComponent(config.defaultProject!)}/health`,
-                  name: `${config.defaultProject} health`,
-                  mimeType: 'application/json',
-                },
-              ],
-            })
-          : undefined,
+        list: async () => {
+          await ensureProject();
+          const d = ctx.detection;
+          const key = config.defaultProject ?? (d && 'project' in d ? d.project.key : undefined);
+          return {
+            resources: key ? [{ uri: `sonarqube://projects/${encodeURIComponent(key)}/health`, name: `${key} health`, mimeType: 'application/json' }] : [],
+          };
+        },
       }),
       { title: 'Project health', description: 'Quality gate, metrics, open issues and changes since the previous analysis', mimeType: 'application/json' },
       (uri, vars) => readHealth(uri, decodeURIComponent(String(vars.projectKey))),

@@ -48,6 +48,8 @@ const EnvSchema = z.object({
   SONARQUBE_ORG: z.string().optional(),
   SONARQUBE_ORGANIZATION: z.string().optional(),
   SONARQUBE_PROJECT: z.string().optional(),
+  SONARQUBE_PROJECT_DIR: z.string().optional(),
+  SONARQUBE_ENABLE_ANALYSIS: bool('SONARQUBE_ENABLE_ANALYSIS'),
   SONARQUBE_AUTH_SCHEME: z.enum(['bearer', 'basic']).default('bearer'),
   SONARQUBE_TOOLSETS: csv,
   SONARQUBE_READ_ONLY: bool('SONARQUBE_READ_ONLY'),
@@ -74,6 +76,8 @@ export interface Config {
   token: string | undefined;
   organization: string | undefined;
   defaultProject: string | undefined;
+  /** Folder whose sonar-project.properties names the project when none is configured (default: working directory). */
+  projectDir: string;
   authScheme: 'bearer' | 'basic';
   toolsets: ReadonlySet<Toolset>;
   readOnly: boolean;
@@ -119,6 +123,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new ConfigError(`Unknown toolset(s) in SONARQUBE_TOOLSETS: ${unknown.join(', ')}. Valid: ${TOOLSETS.join(', ')}`);
   }
   const toolsets = new Set<Toolset>(e.SONARQUBE_TOOLSETS.length ? (e.SONARQUBE_TOOLSETS as Toolset[]) : DEFAULT_TOOLSETS);
+  if (e.SONARQUBE_ENABLE_ANALYSIS) toolsets.add('analysis');
 
   const http = {
     host: e.SONARQUBE_HTTP_HOST,
@@ -144,13 +149,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     }
   }
 
-  const roots = (e.SONARQUBE_ANALYSIS_ROOTS.length ? e.SONARQUBE_ANALYSIS_ROOTS : [process.cwd()]).map((r) => resolve(r));
+  const projectDir = resolve(e.SONARQUBE_PROJECT_DIR ?? process.cwd());
+  const roots = (e.SONARQUBE_ANALYSIS_ROOTS.length ? e.SONARQUBE_ANALYSIS_ROOTS : [projectDir]).map((r) => resolve(r));
 
   return {
     url: e.SONARQUBE_URL,
     token: e.SONARQUBE_TOKEN,
     organization: e.SONARQUBE_ORG ?? e.SONARQUBE_ORGANIZATION,
     defaultProject: e.SONARQUBE_PROJECT,
+    projectDir,
     authScheme: e.SONARQUBE_AUTH_SCHEME,
     toolsets,
     readOnly: e.SONARQUBE_READ_ONLY,
