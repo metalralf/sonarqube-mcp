@@ -21,6 +21,13 @@ Rewrite in TypeScript as a standards-compliant MCP server. **Breaking**: tool na
 - Lenient input: arrays as JSON strings, numeric pull request IDs.
 - Tests for the published tool list: snapshot, token budget, and schema features stricter clients reject.
 
+### Added from ideas in other tools (pgbot, compound-engineering, mcpfs, open-code-review)
+- `sonar_project_health` reports changes since the previous analysis (metric deltas marked better/worse, quality gate and version events).
+- Command line for CI: `sonarqube-mcp health` and `sonarqube-mcp issues`, with versioned `--json`, `--fail-on-gate` and `--fail-on-issues`.
+- Claude Code plugin and marketplace (`/plugin install sonarqube-mcp --marketplace metalralf/sonarqube-mcp`) with skills: fix-quality-gate, triage-issues, review-pull-request, security-review. The token is asked for once and kept in Claude Code's credential store.
+- MCP resources: `sonarqube://rules/{ruleKey}` and `sonarqube://projects/{projectKey}/health`.
+- `review-pull-request` prompt.
+
 ### Changed
 - Write tools that change SonarQube are opt-in (`SONARQUBE_ENABLE_WRITES=true`) and are not registered otherwise.
 - HTTP Origin policy accepts desktop-client origins on a public bind with bearer auth and no allowlist (cf. SonarSource/sonarqube-mcp-server#462).

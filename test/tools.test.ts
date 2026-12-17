@@ -39,7 +39,9 @@ describe('tool registry', () => {
   it('registers prompts', async () => {
     const s = await connect({ fetch: fakeSonar({}).fetch });
     const { prompts } = await s.client.listPrompts();
-    assert.deepEqual(prompts.map((p) => p.name).sort(), ['fix-file-issues', 'fix-quality-gate', 'security-review']);
+    assert.deepEqual(prompts.map((p) => p.name).sort(), ['fix-file-issues', 'fix-quality-gate', 'review-pull-request', 'security-review']);
+    const pr = await s.client.getPrompt({ name: 'review-pull-request', arguments: { pullRequest: '42' } });
+    assert.match((pr.messages[0]?.content as { text: string }).text, /pullRequest="42"/);
     const p = await s.client.getPrompt({ name: 'fix-quality-gate', arguments: {} });
     assert.match((p.messages[0]?.content as { text: string }).text, /project "demo"/);
     await s.close();

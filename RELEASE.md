@@ -34,6 +34,7 @@
 4. **Bump version** in these files:
    - `package.json` and `package-lock.json` — `version` field (the server reads its version from package.json)
    - `charts/sonarqube-mcp/Chart.yaml` — `version` and `appVersion`
+   - `plugin/.claude-plugin/plugin.json` — `version` (Claude Code only updates the plugin when it changes)
    - `README.md` — pinned `#vX.Y.Z` in install snippets
 
 5. **Commit** as `chore: bump to vX.Y.Z`

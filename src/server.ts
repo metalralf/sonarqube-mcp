@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
@@ -16,8 +16,8 @@ import { UserError, type CallExtra, type ToolContext, type ToolDefinition } from
 import { hotspotTools } from './tools/hotspots.ts';
 import { issueTools } from './tools/issues.ts';
 import { measureTools } from './tools/measures.ts';
-import { projectTools } from './tools/projects.ts';
-import { ruleTools } from './tools/rules.ts';
+import { projectHealth, projectTools } from './tools/projects.ts';
+import { getRule, ruleTools } from './tools/rules.ts';
 import { systemTools } from './tools/system.ts';
 
 export const VERSION: string = (JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string }).version;
@@ -73,7 +73,8 @@ export async function startServer(config: Config, transport: Transport, deps: Se
   return server;
 }
 
-export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
+/** The shared context every tool handler gets: SonarQube client, config, logger, process runner. */
+export function createContext(config: Config, deps: ServerDeps = {}): ToolContext {
   const logger = deps.logger ?? silentLogger;
   const client = new SonarClient({
     url: config.url,
@@ -85,7 +86,12 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
     logger,
     userAgent: `sonarqube-mcp/${VERSION}`,
   });
-  const ctx: ToolContext = { client, config, logger, exec: deps.exec ?? execProcess };
+  return { client, config, logger, exec: deps.exec ?? execProcess };
+}
+
+export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
+  const ctx = createContext(config, deps);
+  const logger = ctx.logger;
 
   const server = new McpServer({ name: 'sonarqube-mcp', title: 'SonarQube', version: VERSION }, { instructions: INSTRUCTIONS });
 
@@ -125,7 +131,65 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
   }
 
   registerPrompts(server, config);
+  registerResources(server, ctx);
   return server;
+}
+
+const NO_CALL_EXTRA: CallExtra = { signal: new AbortController().signal, progress: async () => {} };
+
+/**
+ * Read-only views as MCP resources, so clients that browse resources (resource pickers, mcpfs
+ * mounts) can attach a rule explanation or a project's health without a tool call.
+ */
+function registerResources(server: McpServer, ctx: ToolContext) {
+  const { config } = ctx;
+  const asText = async (uri: URL, run: () => Promise<Record<string, unknown>>, render: (d: Record<string, unknown>) => string, mimeType: string) => {
+    try {
+      return { contents: [{ uri: uri.href, mimeType, text: render(await run()) }] };
+    } catch (err) {
+      const r = errorResult(err);
+      throw new Error((r.content[0] as { text: string }).text);
+    }
+  };
+
+  if (config.toolsets.has('rules')) {
+    server.registerResource(
+      'rule',
+      new ResourceTemplate('sonarqube://rules/{ruleKey}', { list: undefined }),
+      { title: 'SonarQube rule', description: 'Why a rule matters and how to fix it, e.g. sonarqube://rules/typescript:S1854', mimeType: 'text/markdown' },
+      (uri, vars) =>
+        asText(
+          uri,
+          () => getRule.handler({ ruleKey: decodeURIComponent(String(vars.ruleKey)) }, ctx, NO_CALL_EXTRA),
+          (r) => `# ${r.name} (${r.key})\n\n${[r.language, ...((r.impacts as string[] | undefined) ?? [])].filter(Boolean).join(' · ')}\n\n${r.description}\n`,
+          'text/markdown',
+        ),
+    );
+  }
+
+  if (config.toolsets.has('projects')) {
+    const readHealth = (uri: URL, projectKey: string) =>
+      asText(uri, () => projectHealth.handler({ projectKey }, ctx, NO_CALL_EXTRA), (d) => JSON.stringify(d, null, 2), 'application/json');
+    server.registerResource(
+      'project-health',
+      new ResourceTemplate('sonarqube://projects/{projectKey}/health', {
+        // Listing the default project makes the resource discoverable without knowing a key.
+        list: config.defaultProject
+          ? async () => ({
+              resources: [
+                {
+                  uri: `sonarqube://projects/${encodeURIComponent(config.defaultProject!)}/health`,
+                  name: `${config.defaultProject} health`,
+                  mimeType: 'application/json',
+                },
+              ],
+            })
+          : undefined,
+      }),
+      { title: 'Project health', description: 'Quality gate, metrics, open issues and changes since the previous analysis', mimeType: 'application/json' },
+      (uri, vars) => readHealth(uri, decodeURIComponent(String(vars.projectKey))),
+    );
+  }
 }
 
 function registerPrompts(server: McpServer, config: Config) {
@@ -157,6 +221,25 @@ function registerPrompts(server: McpServer, config: Config) {
         user(
           `Fix the open SonarQube issues in ${file} (${target(projectKey)}).\n` +
             'Call sonar_search_issues with files=[the file], then sonar_get_rule for each distinct rule. Fix the issues in the local source, one rule at a time. If an issue is a false positive, say so and explain why instead of changing the code.',
+        ),
+    );
+  }
+  if (config.toolsets.has('issues')) {
+    server.registerPrompt(
+      'review-pull-request',
+      {
+        title: 'Review a pull request with SonarQube',
+        description: "Review a pull request using SonarQube's findings for it, placed on the changed lines.",
+        argsSchema: { pullRequest: z.string().describe('Pull request ID as SonarQube knows it'), projectKey: project },
+      },
+      ({ pullRequest, projectKey }) =>
+        user(
+          `Review pull request ${pullRequest} of ${target(projectKey)} using SonarQube.\n` +
+            `1. Call sonar_project_health with pullRequest="${pullRequest}" for the quality gate and failing conditions.\n` +
+            `2. Call sonar_search_issues with pullRequest="${pullRequest}" and includeSummary=true; for security issues with data flow, call sonar_get_issue.\n` +
+            '3. Read the diff locally (git diff against the base branch) and place each finding on its changed line. Read the rule with sonar_get_rule before judging it.\n' +
+            '4. Report as a review: blocking findings first (quality gate conditions, BLOCKER/HIGH), then the rest grouped by file, each with a concrete fix. Note findings that look like false positives and why.\n' +
+            'Do not change issue statuses; this is a review.',
         ),
     );
   }

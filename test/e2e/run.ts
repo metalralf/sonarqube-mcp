@@ -38,7 +38,10 @@ await call('sonar_list_projects');
 const health = await call('sonar_project_health');
 assert.ok(health?.qualityGate, 'quality gate present');
 assert.equal(health?.warnings, undefined, `no partial failures: ${JSON.stringify(health?.warnings)}`);
+assert.ok('sinceLastAnalysis' in (health ?? {}), 'health reports changes since the previous analysis');
 await call('sonar_list_branches');
+const resources = await client.listResources();
+assert.ok(resources.resources.some((r) => r.uri.endsWith('/health')), 'default project health resource is listed');
 
 const issues = await call('sonar_search_issues', { includeSummary: true, pageSize: 5 });
 await call('sonar_search_issues', { severities: ['HIGH', 'MEDIUM'], softwareQualities: ['MAINTAINABILITY'], newCodeOnly: true });
@@ -46,6 +49,9 @@ const first = issues?.issues?.[0];
 if (first) {
   await call('sonar_get_rule', { ruleKey: first.rule });
   await call('sonar_get_issue', { issueKey: first.key });
+  const rule = await client.readResource({ uri: `sonarqube://rules/${first.rule}` });
+  assert.match((rule.contents[0] as { text: string }).text, /^# /, 'rule resource renders markdown');
+  console.log(`✔ resource sonarqube://rules/${first.rule}`);
   await call('sonar_search_issues', { files: [first.file] });
   await call('sonar_get_source', { file: first.file, from: Math.max(1, (first.line ?? 1) - 3), to: (first.line ?? 1) + 3, coverage: true, blame: true });
   await call('sonar_get_duplications', { file: first.file });

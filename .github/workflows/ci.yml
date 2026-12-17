@@ -99,6 +99,14 @@ jobs:
         env:
           SONARQUBE_URL: http://localhost:9000
           SONARQUBE_PROJECT: sonarqube-mcp
+      - name: CLI against the live server
+        run: |
+          node dist/index.js health
+          node dist/index.js health --json | node -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); if (j.schemaVersion!==1||!j.result.qualityGate) process.exit(1)"
+          node dist/index.js issues --limit 5
+        env:
+          SONARQUBE_URL: http://localhost:9000
+          SONARQUBE_PROJECT: sonarqube-mcp
 
   npx-install:
     name: Install via npx (dist package)
@@ -131,6 +139,21 @@ jobs:
           for i in $(seq 1 20); do curl -sf http://localhost:8080/healthz && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/mcp -H 'content-type: application/json' -d '{}')" = 401
           docker logs mcp
+
+  plugin:
+    name: Claude Code plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate the marketplace and the plugin
+        run: |
+          npx -y @anthropic-ai/claude-code plugin validate --strict .
+          npx -y @anthropic-ai/claude-code plugin validate --strict ./plugin
+      - name: The plugin's MCP server command matches what release.yml publishes
+        run: grep -q 'github:metalralf/sonarqube-mcp#dist' plugin/.claude-plugin/plugin.json
 
   helm:
     name: Helm chart

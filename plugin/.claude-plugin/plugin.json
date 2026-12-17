@@ -1,0 +1,58 @@
+{
+  "name": "sonarqube-mcp",
+  "displayName": "SonarQube (sonarqube-mcp)",
+  "version": "2.0.0-alpha.1",
+  "description": "Lightweight SonarQube MCP server for SonarQube Server, Community Build and Cloud, with skills to fix the quality gate, triage issues, review pull requests and review security hotspots.",
+  "author": { "name": "metalralf", "url": "https://github.com/metalralf" },
+  "homepage": "https://github.com/metalralf/sonarqube-mcp#readme",
+  "repository": "https://github.com/metalralf/sonarqube-mcp",
+  "license": "Elastic-2.0",
+  "keywords": ["sonarqube", "sonarcloud", "code-quality", "security", "mcp"],
+  "userConfig": {
+    "sonarqube_url": {
+      "type": "string",
+      "title": "SonarQube URL",
+      "description": "Your SonarQube server, or https://sonarcloud.io for SonarQube Cloud",
+      "default": "http://localhost:9000",
+      "required": true
+    },
+    "sonarqube_token": {
+      "type": "string",
+      "title": "SonarQube user token",
+      "description": "A user token (squ_...) from My Account > Security. Stored in Claude Code's credential store.",
+      "sensitive": true,
+      "required": true
+    },
+    "sonarqube_project": {
+      "type": "string",
+      "title": "Default project key",
+      "description": "Optional. Used when a request names no project.",
+      "default": ""
+    },
+    "sonarqube_org": {
+      "type": "string",
+      "title": "Organization (SonarQube Cloud only)",
+      "description": "Optional. Your SonarQube Cloud organization key.",
+      "default": ""
+    },
+    "enable_writes": {
+      "type": "boolean",
+      "title": "Allow changes in SonarQube",
+      "description": "Lets Claude transition issues and review hotspots. Off by default.",
+      "default": false
+    }
+  },
+  "mcpServers": {
+    "sonarqube": {
+      "command": "npx",
+      "args": ["-y", "github:metalralf/sonarqube-mcp#dist"],
+      "env": {
+        "SONARQUBE_URL": "${user_config.sonarqube_url}",
+        "SONARQUBE_TOKEN": "${user_config.sonarqube_token}",
+        "SONARQUBE_PROJECT": "${user_config.sonarqube_project}",
+        "SONARQUBE_ORG": "${user_config.sonarqube_org}",
+        "SONARQUBE_ENABLE_WRITES": "${user_config.enable_writes}"
+      }
+    }
+  }
+}

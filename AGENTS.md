@@ -10,15 +10,20 @@ An MCP server for SonarQube, written in TypeScript on `@modelcontextprotocol/sdk
 
 ```
 src/
-  index.ts             CLI entry: load config, start stdio or HTTP
+  index.ts             Entry: CLI subcommands (health, issues) or the MCP server (stdio or HTTP)
+  cli.ts               Command-line use of the tools for CI; versioned --json output
   config.ts            Env parsing/validation (zod). All config lives here
-  server.ts            createServer(): registers enabled tools + prompts, error mapping
+  server.ts            createServer()/startServer(): tools, prompts, resources, error mapping
+  normalize.ts         Repairs loosely-typed tool arguments on incoming messages
+  text.ts              Linear-time string helpers (no backtracking regexes)
   logger.ts            stderr logger (stdout is reserved for JSON-RPC)
   sonar/client.ts      SonarClient: auth, timeouts, GET retries, SonarApiError + hints
   tools/common.ts      defineTool(), shared input fields, cursors, HTML→text helpers
   tools/<toolset>.ts   One file per toolset
   analysis/scanner.ts  Safe process execution, path-root checks, scanner properties
   transports/http.ts   Streamable HTTP: bearer auth, Host/Origin checks, per-request server
+plugin/                Claude Code plugin: .claude-plugin/plugin.json (userConfig + MCP server) and skills/
+.claude-plugin/        marketplace.json listing ./plugin
 test/
   helpers.ts           fakeSonar() (fake Web API) + connect() (in-memory MCP client)
   *.test.ts            node:test suites, run through the real MCP protocol
@@ -61,6 +66,12 @@ Prefer extending an existing tool with a parameter over adding a near-duplicate 
 - Secrets go through environment variables, never argv or logs.
 - Analysis paths must pass `resolveProjectDir` (inside `SONARQUBE_ANALYSIS_ROOTS`, symlinks resolved).
 - The HTTP transport must keep bearer auth plus Host/Origin validation; the analysis toolset stays unavailable over HTTP.
+
+## Plugin and skills
+
+- Skills in `plugin/skills/*/SKILL.md` describe workflows over the tools; keep tool names and parameters in them in sync when a tool changes.
+- Validate with `claude plugin validate --strict .` and `claude plugin validate --strict ./plugin` (CI runs both).
+- Bump `version` in `plugin/.claude-plugin/plugin.json` with each release, or users keep the old plugin copy.
 
 ## Don'ts
 

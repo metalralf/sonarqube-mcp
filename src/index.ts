@@ -4,6 +4,7 @@ import { ConfigError, loadConfig } from './config.ts';
 import { createLogger } from './logger.ts';
 import { VERSION, enabledTools, startServer } from './server.ts';
 import { startHttpServer } from './transports/http.ts';
+import { runCli } from './cli.ts';
 
 async function main() {
   const arg = process.argv[2];
@@ -11,10 +12,8 @@ async function main() {
     process.stdout.write(`${VERSION}\n`);
     return;
   }
-  if (arg === '--help' || arg === '-h') {
-    process.stdout.write(
-      `sonarqube-mcp ${VERSION}\nMCP server for SonarQube. Configure with environment variables; see https://github.com/metalralf/sonarqube-mcp#configuration\n`,
-    );
+  if (arg === '--help' || arg === '-h' || arg === 'help' || arg === 'health' || arg === 'issues') {
+    process.exitCode = await runCli(process.argv.slice(2), { out: (s) => process.stdout.write(s), err: (s) => process.stderr.write(s) });
     return;
   }
 

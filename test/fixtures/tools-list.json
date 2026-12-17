@@ -40,7 +40,7 @@
   {
     "name": "sonar_project_health",
     "title": "Project health",
-    "description": "One-call overview of a project: quality gate status with failing conditions, key metrics (overall and new code), open issue counts by software quality and severity, hotspots to review, and last analysis date. Start here before drilling down.",
+    "description": "One-call overview of a project: quality gate status with failing conditions, key metrics (overall and new code), open issue counts by software quality and severity, hotspots to review, and what changed since the previous analysis (metric deltas marked better/worse, quality gate events). Start here before drilling down.",
     "annotations": {
       "title": "Project health",
       "readOnlyHint": true,

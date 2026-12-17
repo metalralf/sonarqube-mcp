@@ -10,7 +10,19 @@ Works with **SonarQube Server** (10.4+ / 2025.x LTA), **Community Build**, and *
 
 Create a **user token** in SonarQube (*My Account → Security*; a `squ_…` token can read hotspots, project/global analysis tokens cannot).
 
-### Claude Code
+### Claude Code plugin (recommended)
+
+The plugin sets up the server and adds skills that drive it: fixing a failing quality gate, triaging an issue backlog by rule, reviewing a pull request, and reviewing security hotspots. Inside Claude Code:
+
+```text
+/plugin install sonarqube-mcp --marketplace metalralf/sonarqube-mcp
+```
+
+(or from a shell: `claude plugin marketplace add metalralf/sonarqube-mcp && claude plugin install sonarqube-mcp@metalralf-sonarqube`)
+
+Claude Code then asks for your SonarQube URL and token; the token is kept in Claude Code's credential store, not in a config file. Change the settings later with `/plugin configure sonarqube-mcp@metalralf-sonarqube`. The skills are `/sonarqube-mcp:fix-quality-gate`, `/sonarqube-mcp:triage-issues`, `/sonarqube-mcp:review-pull-request` and `/sonarqube-mcp:security-review`, and Claude also picks them up on its own when a request matches.
+
+### Claude Code (server only)
 
 ```bash
 claude mcp add sonarqube \
@@ -87,9 +99,30 @@ Try it interactively with the MCP Inspector: `npm run build && npm run inspect`.
 
 The whole default tool list costs about 4.3k tokens of context; CI fails if it grows past budget, if the published schemas change unexpectedly, or if they use JSON Schema features that stricter clients (Gemini, OpenAI strict mode) reject. Array parameters also accept JSON-encoded strings and pull request IDs may be numbers, since some clients send them that way.
 
+`sonar_project_health` also reports what changed since the previous analysis: metric deltas marked `better` or `worse`, and events such as a quality gate turning red. It comes from SonarQube's own history, so it works from the first call.
+
 ### Prompts
 
-`fix-quality-gate`, `fix-file-issues` and `security-review` give clients ready-made workflows built from these tools.
+`fix-quality-gate`, `fix-file-issues`, `review-pull-request` and `security-review` give clients ready-made workflows built from these tools. (With the Claude Code plugin, the skills cover the same ground in more depth.)
+
+### Resources
+
+For clients that browse resources (resource pickers, or [mcpfs](https://github.com/openai/mcpfs) mounts):
+
+- `sonarqube://rules/{ruleKey}`: a rule's explanation and fix guidance as Markdown
+- `sonarqube://projects/{projectKey}/health`: the same report as `sonar_project_health`, as JSON; the default project's is listed
+
+## Command line (CI)
+
+The same package works as a command-line tool, with the same configuration variables:
+
+```bash
+npx -y github:metalralf/sonarqube-mcp#dist health                 # gate, metrics, changes since the previous analysis
+npx -y github:metalralf/sonarqube-mcp#dist health --fail-on-gate  # exit 1 unless the gate passes
+npx -y github:metalralf/sonarqube-mcp#dist issues --new-code --severity BLOCKER,HIGH --fail-on-issues
+```
+
+`--json` prints a versioned document (`schemaVersion: 1`) for scripts; the text output is for people and may change. `-p/--project`, `-b/--branch` and `--pull-request` pick the scope. Exit codes: 0 ok, 1 check failed, 2 usage or configuration error, 3 SonarQube error.
 
 ## Configuration
 
