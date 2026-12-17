@@ -204,6 +204,7 @@ Requires Node.js 22.18+ to develop (tests run TypeScript directly); the built pa
 npm ci
 npm run typecheck
 npm test          # unit + protocol tests against a fake SonarQube
+npm run test:coverage   # same, plus coverage/lcov.info for SonarQube
 npm run build     # → dist/
 ```
 

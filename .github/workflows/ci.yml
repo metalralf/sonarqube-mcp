@@ -58,6 +58,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci && npm run build
+      - name: Test with coverage (fed to the analysis below)
+        run: mkdir -p coverage && npm run test:coverage
       - name: Start SonarQube
         run: |
           docker run -d --name sonarqube -p 9000:9000 -e SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true sonarqube:community
@@ -81,6 +83,7 @@ jobs:
           docker run --rm --network=host --user "$(id -u):$(id -g)" -e SONAR_USER_HOME=/tmp/.sonar -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
             -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:11.1 \
             -Dsonar.projectKey=sonarqube-mcp -Dsonar.sources=src -Dsonar.tests=test \
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info \
             -Dsonar.working.directory=/usr/src/.scannerwork | tee scan.log
           task=$(sed -n 's/.*api\/ce\/task?id=\([A-Za-z0-9_-]*\).*/\1/p' scan.log | tail -1)
           echo "task: $task"
@@ -102,6 +105,9 @@ jobs:
       - name: CLI against the live server
         run: |
           node dist/index.js health
+          coverage=$(node dist/index.js health --json | node -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(j.result.metrics.coverage ?? '')")
+          echo "SonarQube coverage: ${coverage}%"
+          node -e "process.exit(Number('${coverage}') >= 90 ? 0 : 1)" || { echo 'coverage did not reach SonarQube'; exit 1; }
           node dist/index.js health --json | node -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); if (j.schemaVersion!==1||!j.result.qualityGate) process.exit(1)"
           node dist/index.js issues --limit 5
         env:
