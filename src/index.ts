@@ -2,7 +2,7 @@
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { ConfigError, loadConfig } from './config.ts';
 import { createLogger } from './logger.ts';
-import { VERSION, createServer, enabledTools } from './server.ts';
+import { VERSION, enabledTools, startServer } from './server.ts';
 import { startHttpServer } from './transports/http.ts';
 
 async function main() {
@@ -33,8 +33,7 @@ async function main() {
     return;
   }
 
-  const server = createServer(config, { logger });
-  await server.connect(new StdioServerTransport());
+  await startServer(config, new StdioServerTransport(), { logger });
 }
 
 main().catch((err: unknown) => {

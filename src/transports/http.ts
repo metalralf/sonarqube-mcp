@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { TOOLSETS, type Config, type Toolset } from '../config.ts';
 import type { Logger } from '../logger.ts';
-import { VERSION, createServer, type ServerDeps } from '../server.ts';
+import { VERSION, startServer, type ServerDeps } from '../server.ts';
 
 const MAX_BODY = 1024 * 1024;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
@@ -167,13 +167,12 @@ export async function startHttpServer(config: Config, logger: Logger, deps: Serv
     }
 
     for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
-    const mcp = createServer(requestConfig, { ...deps, logger });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+    const mcp = await startServer(requestConfig, transport, { ...deps, logger });
     res.on('close', () => {
       void transport.close();
       void mcp.close();
     });
-    await mcp.connect(transport);
     await transport.handleRequest(req, res, body);
   };
 

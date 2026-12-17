@@ -3,7 +3,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import type { ExecFn } from '../src/analysis/scanner.ts';
 import { loadConfig } from '../src/config.ts';
-import { createServer } from '../src/server.ts';
+import { startServer } from '../src/server.ts';
 
 export interface Call {
   method: string;
@@ -45,9 +45,8 @@ export const baseEnv = {
 
 export async function connect(opts: { env?: Record<string, string>; fetch: typeof fetch; exec?: ExecFn }) {
   const config = loadConfig({ ...baseEnv, ...opts.env });
-  const server = createServer(config, { fetch: opts.fetch, ...(opts.exec ? { exec: opts.exec } : {}) });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
-  await server.connect(serverTransport);
+  await startServer(config, serverTransport, { fetch: opts.fetch, ...(opts.exec ? { exec: opts.exec } : {}) });
   const client = new Client({ name: 'test', version: '0' });
   await client.connect(clientTransport);
 

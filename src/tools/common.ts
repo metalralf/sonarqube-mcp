@@ -56,32 +56,17 @@ export const projectKey = z
   .describe('Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.');
 
 export const branch = z.string().min(1).optional().describe('Branch name. Omit for the main branch. Not combinable with pullRequest.');
-// Some clients send numeric-looking IDs as numbers.
-export const pullRequest = z
-  .preprocess((v) => (typeof v === 'number' ? String(v) : v), z.string().min(1))
-  .optional()
-  .describe('Pull request ID. Not combinable with branch.');
+export const pullRequest = z.string().min(1).optional().describe('Pull request ID. Not combinable with branch.');
 
 /**
- * An array parameter that also accepts the JSON-encoded string some clients send
- * (e.g. '["a","b"]'). The published JSON Schema is still a plain array.
+ * An array parameter. Arrays sent as JSON-encoded strings are repaired before validation
+ * (see normalizeArguments in server.ts), so the published schema stays a plain array.
  */
 export function list<T extends z.ZodType>(item: T, bounds: { min?: number; max?: number } = {}) {
   let arr = z.array(item);
   if (bounds.min !== undefined) arr = arr.min(bounds.min);
   if (bounds.max !== undefined) arr = arr.max(bounds.max);
-  return z.preprocess((v) => {
-    if (typeof v !== 'string') return v;
-    const t = v.trim();
-    if (t.startsWith('[')) {
-      try {
-        return JSON.parse(t) as unknown;
-      } catch {
-        return v;
-      }
-    }
-    return v;
-  }, arr);
+  return arr;
 }
 
 export const cursor = z.string().optional().describe('Opaque cursor from a previous response (nextCursor) to fetch the next page.');

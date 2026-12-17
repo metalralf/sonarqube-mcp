@@ -14,14 +14,15 @@ const tokens = (v: unknown) => Math.round(JSON.stringify(v).length / 4);
  * JSON Schema rendering, which varies slightly between zod versions.
  */
 function contract(tools: Awaited<ReturnType<typeof toolList>>) {
-  const shape = (s: any): unknown =>
+  const shape = (s: any, top = true): unknown =>
     s && typeof s === 'object'
       ? {
           type: s.type,
           ...(s.enum ? { enum: s.enum } : {}),
           ...(s.default !== undefined ? { default: s.default } : {}),
-          ...(s.description ? { description: s.description } : {}),
-          ...(s.items ? { items: shape(s.items) } : {}),
+          // Item descriptions move around between zod versions; parameter descriptions are what agents read.
+          ...(top && s.description ? { description: s.description } : {}),
+          ...(s.items ? { items: shape(s.items, false) } : {}),
         }
       : s;
   return tools.map((t) => ({

@@ -106,8 +106,7 @@
         "type": "array",
         "description": "Restrict to these files.",
         "items": {
-          "type": "string",
-          "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
+          "type": "string"
         }
       },
       "issueKeys": {
@@ -312,8 +311,7 @@
       "files": {
         "type": "array",
         "items": {
-          "type": "string",
-          "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
+          "type": "string"
         }
       },
       "newCodeOnly": {
@@ -512,6 +510,13 @@
       },
       "metrics": {
         "type": "array",
+        "default": [
+          "ncloc",
+          "coverage",
+          "duplicated_lines_density",
+          "violations",
+          "cognitive_complexity"
+        ],
         "items": {
           "type": "string"
         }
@@ -597,6 +602,10 @@
       },
       "metrics": {
         "type": "array",
+        "default": [
+          "coverage",
+          "violations"
+        ],
         "items": {
           "type": "string"
         }

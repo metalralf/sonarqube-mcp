@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import * as z from 'zod';
 import { execProcess, type ExecFn } from './analysis/scanner.ts';
 import type { Config } from './config.ts';
 import type { Logger } from './logger.ts';
+import { connectServer } from './normalize.ts';
 import { silentLogger } from './logger.ts';
 import { SonarApiError, SonarClient } from './sonar/client.ts';
 import { analysisTools } from './tools/analysis.ts';
@@ -62,6 +64,13 @@ function errorResult(err: unknown): CallToolResult {
   else if (err instanceof UserError) text = err.message;
   else text = `Unexpected error: ${err instanceof Error ? err.message : String(err)}`;
   return { isError: true, content: [{ type: 'text', text }] };
+}
+
+/** Create a server and connect it to a transport, repairing loosely-typed tool arguments on the way in. */
+export async function startServer(config: Config, transport: Transport, deps: ServerDeps = {}): Promise<McpServer> {
+  const server = createServer(config, deps);
+  await connectServer(server, transport, enabledTools(config));
+  return server;
 }
 
 export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
