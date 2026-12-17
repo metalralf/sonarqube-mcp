@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Logger } from '../logger.ts';
+import { trimTrailingSlashes } from '../text.ts';
 import { silentLogger } from '../logger.ts';
 
 export type Params = Record<string, string | number | boolean | readonly string[] | undefined | null>;
@@ -76,7 +77,7 @@ export class SonarClient {
   readonly #userAgent: string;
 
   constructor(opts: SonarClientOptions) {
-    this.baseUrl = opts.url.replace(/\/+$/, '');
+    this.baseUrl = trimTrailingSlashes(opts.url);
     this.organization = opts.organization;
     this.#token = opts.token;
     // "basic" is used as-is; "bearer" (the default) may fall back to basic for old servers.

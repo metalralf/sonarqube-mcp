@@ -4,6 +4,7 @@ import type { Config, Toolset } from '../config.ts';
 import type { ExecFn } from '../analysis/scanner.ts';
 import type { Logger } from '../logger.ts';
 import type { SonarClient } from '../sonar/client.ts';
+import { stripTags, trimLineEnds } from '../text.ts';
 
 export interface ToolContext {
   client: SonarClient;
@@ -155,23 +156,28 @@ export function decodeEntities(s: string): string {
 /** Turn SonarQube's HTML (rule descriptions, highlighted source) into plain text. */
 export function htmlToText(html: string | undefined): string {
   if (!html) return '';
-  return decodeEntities(
-    html
-      .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, '')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/(p|div|h[1-6]|li|pre|tr)>/gi, '\n')
-      .replace(/<li[^>]*>/gi, '- ')
-      .replace(/<h([1-6])[^>]*>/gi, (_m, n: string) => `${'#'.repeat(Number(n))} `)
-      .replace(/<[^>]+>/g, ''),
-  )
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  // Bounded patterns only: tag attributes are capped so matching stays linear.
+  const marked = html
+    .replace(/<br ?\/?>/gi, '\n')
+    .replace(/<\/(?:p|div|h[1-6]|li|pre|tr)>/gi, '\n')
+    .replace(/<li\b[^>]{0,200}>/gi, '- ')
+    .replace(/<h([1-6])\b[^>]{0,200}>/gi, (_m, n: string) => `${'#'.repeat(Number(n))} `);
+  return collapseBlankLines(trimLineEnds(decodeEntities(stripTags(marked)))).trim();
+}
+
+/** Collapse runs of blank lines into a single blank line. */
+function collapseBlankLines(s: string): string {
+  const out: string[] = [];
+  for (const line of s.split('\n')) {
+    if (line === '' && out.at(-1) === '') continue;
+    out.push(line);
+  }
+  return out.join('\n');
 }
 
 /** Strip highlighting markup from one line of source code, preserving whitespace. */
 export function codeLineToText(html: string | undefined): string {
-  return html ? decodeEntities(html.replace(/<[^>]+>/g, '')) : '';
+  return html ? decodeEntities(stripTags(html)) : '';
 }
 
 export function facetCounts(facets: { property: string; values: { val: string; count: number }[] }[] | undefined, property: string) {

@@ -1,5 +1,6 @@
 import { resolve } from 'node:path';
 import * as z from 'zod';
+import { trimTrailingSlashes } from './text.ts';
 
 export const TOOLSETS = ['projects', 'issues', 'hotspots', 'rules', 'code', 'measures', 'system', 'analysis'] as const;
 export type Toolset = (typeof TOOLSETS)[number];
@@ -42,7 +43,7 @@ const EnvSchema = z.object({
   SONARQUBE_URL: z
     .url({ protocol: /^https?$/ })
     .default('http://localhost:9000')
-    .transform((u) => u.replace(/\/+$/, '')),
+    .transform(trimTrailingSlashes),
   SONARQUBE_TOKEN: z.string().optional(),
   SONARQUBE_ORG: z.string().optional(),
   SONARQUBE_ORGANIZATION: z.string().optional(),

@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { TOOLSETS, type Config, type Toolset } from '../config.ts';
 import type { Logger } from '../logger.ts';
+import { bearerToken, requestPath } from '../text.ts';
 import { VERSION, startServer, type ServerDeps } from '../server.ts';
 
 const MAX_BODY = 1024 * 1024;
@@ -106,7 +107,7 @@ export async function startHttpServer(config: Config, logger: Logger, deps: Serv
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
-    const url = new URL(req.url ?? '/', 'http://internal');
+    const path = requestPath(req.url);
 
     if (allowedHosts.length) {
       const h = hostnameOf(req.headers.host);
@@ -130,15 +131,14 @@ export async function startHttpServer(config: Config, logger: Logger, deps: Serv
       return res.end();
     }
 
-    if (url.pathname === '/healthz' || url.pathname === '/health') {
+    if (path === '/healthz' || path === '/health') {
       return json(res, 200, { status: 'ok', version: VERSION }, cors);
     }
-    if (url.pathname !== '/mcp') return json(res, 404, { error: 'Not found. The MCP endpoint is /mcp.' }, cors);
+    if (path !== '/mcp') return json(res, 404, { error: 'Not found. The MCP endpoint is /mcp.' }, cors);
 
     if (authToken) {
-      const header = req.headers.authorization ?? '';
-      const match = /^Bearer\s+(.+)$/i.exec(header);
-      if (!match?.[1] || !sameSecret(match[1].trim(), authToken)) {
+      const given = bearerToken(req.headers.authorization);
+      if (!given || !sameSecret(given, authToken)) {
         return rpcError(res, 401, 'Unauthorized: send "Authorization: Bearer <SONARQUBE_MCP_AUTH_TOKEN>".', {
           ...cors,
           'www-authenticate': 'Bearer realm="sonarqube-mcp"',
