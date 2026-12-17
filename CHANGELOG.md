@@ -1,5 +1,53 @@
 # Changelog
 
+## 2.0.0-alpha.1 (unreleased)
+
+Rewrite in TypeScript as a standards-compliant MCP server. **Breaking**: tool names, environment variables and the HTTP interface changed; see "Migrating from 1.x" in the README.
+
+### Added
+- MCP Streamable HTTP transport at `/mcp` (stateless), with required bearer auth (`SONARQUBE_MCP_AUTH_TOKEN`) and Host/Origin validation against DNS rebinding.
+- Tool annotations (`readOnlyHint`, `destructiveHint`, …), titles, `structuredContent` and cursor pagination on every list tool.
+- Prompts: `fix-quality-gate`, `fix-file-issues`, `security-review`; server `instructions` describing the workflow.
+- Clean Code taxonomy filters (software qualities, impact severities, issue statuses) and the `accept` transition.
+- `sonar_find_files` ranks files by any metric via `api/measures/component_tree`, including new-code metrics.
+- Startup config validation with actionable errors; SonarQube Cloud organization support across tools.
+- GitHub Actions CI: typecheck, tests on Node 22/24, Node 20 runtime check, Docker image, Helm lint, and an end-to-end run against SonarQube Community Build.
+
+### Added after review of other SonarQube MCP servers' issues
+- `sonar_get_issue` and data-flow steps in `sonar_search_issues`, so agents see where tainted or null data comes from (cf. SonarSource/sonarqube-mcp-server#825).
+- Background analyses: `sonar_run_analysis` answers before the client's request timeout with a `jobId`, sends progress notifications, and `sonar_get_analysis_status` waits for the result (fixes #19).
+- Automatic Bearer → Basic auth fallback for SonarQube before 10.0, remembered per server and token.
+- Per-request `X-Sonarqube-Toolsets` and `X-Sonarqube-Read-Only` headers over HTTP.
+- Lenient input: arrays as JSON strings, numeric pull request IDs.
+- Tests for the published tool list: snapshot, token budget, and schema features stricter clients reject.
+
+### Added from ideas in other tools (pgbot, compound-engineering, mcpfs, open-code-review)
+- `sonar_project_health` reports changes since the previous analysis (metric deltas marked better/worse, quality gate and version events).
+- Command line for CI: `sonarqube-mcp health` and `sonarqube-mcp issues`, with versioned `--json`, `--fail-on-gate` and `--fail-on-issues`.
+- Claude Code plugin and marketplace (`/plugin install sonarqube-mcp --marketplace metalralf/sonarqube-mcp`) with skills: fix-quality-gate, triage-issues, review-pull-request, security-review. The token is asked for once and kept in Claude Code's credential store.
+- MCP resources: `sonarqube://rules/{ruleKey}` and `sonarqube://projects/{projectKey}/health`.
+- `review-pull-request` prompt.
+
+- One configuration for many projects (#20): with no `SONARQUBE_PROJECT`, the project comes from the client's workspace folders (MCP roots) or `SONARQUBE_PROJECT_DIR`, via `sonar-project.properties` or SonarLint connected mode; `X-Sonarqube-Project` header over HTTP; the CLI uses the current folder. `SONARQUBE_ENABLE_ANALYSIS=true` switches on the analysis toolset.
+
+### Changed
+- Write tools that change SonarQube are opt-in (`SONARQUBE_ENABLE_WRITES=true`) and are not registered otherwise.
+- HTTP Origin policy accepts desktop-client origins on a public bind with bearer auth and no allowlist (cf. SonarSource/sonarqube-mcp-server#462).
+- 43 overlapping tools consolidated into 18 focused tools: 14 read-only by default, 2 opt-in write tools, 2 opt-in analysis tools.
+- Default auth scheme is `bearer`. GET requests have timeouts and retry on 429/5xx; POSTs are never retried.
+- Local analysis is an opt-in `analysis` toolset, stdio-only, confined to `SONARQUBE_ANALYSIS_ROOTS`.
+- Docker image builds from source, runs as non-root, and serves MCP over HTTP; Helm chart stores credentials in a Secret.
+
+### Security
+- Removed shell command construction: processes run with `execFile` and argument arrays; the token reaches the scanner through the environment only.
+- Removed the unauthenticated REST API (`/tools/:name`) and the `sonar_raw` escape hatch.
+
+### Licensing
+- Licensed under the Elastic License 2.0 (`LICENSE`, `NOTICE`): free to use, including commercially; not to be offered as a hosted service. Previous releases had no license file.
+
+### Removed
+- `sonar_raw`, `sonar_call_multiple`, the composite workflow tools, `sonar_setup_scanner`, `sonar_projects_create`, project config auto-detection.
+
 ## 1.7.0 (2026-07-07)
 
 - **`sonar_call_multiple`** — batch meta-tool: execute tools in linear order, capped at 25, consecutive dedup, recursion guard (in `READ_ONLY_TOOLS`)

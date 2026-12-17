@@ -1,0 +1,174 @@
+name: CI
+
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm test
+      - name: Smoke test the built CLI
+        run: |
+          node dist/index.js --version
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"0"}}}' \
+            | timeout 5 node dist/index.js | grep -q '"serverInfo"'
+
+  runtime-node20:
+    name: Runtime (Node 20)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: node dist/index.js --version
+
+  e2e:
+    name: End-to-end (SonarQube Community Build)
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Test with coverage (fed to the analysis below)
+        run: mkdir -p coverage && npm run test:coverage
+      - name: Start SonarQube
+        run: |
+          docker run -d --name sonarqube -p 9000:9000 -e SONAR_ES_BOOTSTRAP_CHECKS_DISABLE=true sonarqube:community
+          for i in $(seq 1 90); do
+            status=$(curl -s http://localhost:9000/api/system/status | sed -n 's/.*"status":"\([A-Z_]*\)".*/\1/p')
+            echo "status: ${status:-starting}"
+            [ "$status" = "UP" ] && exit 0
+            sleep 5
+          done
+          docker logs sonarqube | tail -50
+          exit 1
+      - name: Create project and token
+        run: |
+          curl -sf -u admin:admin -X POST 'http://localhost:9000/api/projects/create' -d 'project=sonarqube-mcp&name=sonarqube-mcp'
+          token=$(curl -sf -u admin:admin -X POST 'http://localhost:9000/api/user_tokens/generate' -d 'name=ci&type=USER_TOKEN' | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+          echo "::add-mask::$token"
+          echo "SONARQUBE_TOKEN=$token" >> "$GITHUB_ENV"
+      - name: Analyze this repository
+        run: |
+          set -o pipefail
+          docker run --rm --network=host --user "$(id -u):$(id -g)" -e SONAR_USER_HOME=/tmp/.sonar -e SONAR_TOKEN -e SONAR_HOST_URL=http://localhost:9000 \
+            -v "$PWD:/usr/src" sonarsource/sonar-scanner-cli:11.1 \
+            -Dsonar.projectKey=sonarqube-mcp -Dsonar.sources=src -Dsonar.tests=test \
+            -Dsonar.javascript.lcov.reportPaths=coverage/lcov.info \
+            -Dsonar.working.directory=/usr/src/.scannerwork | tee scan.log
+          task=$(sed -n 's/.*api\/ce\/task?id=\([A-Za-z0-9_-]*\).*/\1/p' scan.log | tail -1)
+          echo "task: $task"
+          for i in $(seq 1 60); do
+            s=$(curl -s -u "$SONARQUBE_TOKEN:" "http://localhost:9000/api/ce/task?id=$task" | sed -n 's/.*"status":"\([A-Z_]*\)".*/\1/p')
+            echo "ce task: $s"
+            [ "$s" = "SUCCESS" ] && exit 0
+            [ "$s" = "FAILED" ] || [ "$s" = "CANCELED" ] && exit 1
+            sleep 3
+          done
+          exit 1
+        env:
+          SONAR_TOKEN: ${{ env.SONARQUBE_TOKEN }}
+      - name: Call every read tool through MCP
+        run: node --experimental-strip-types test/e2e/run.ts
+        env:
+          SONARQUBE_URL: http://localhost:9000
+          SONARQUBE_PROJECT: sonarqube-mcp
+      - name: CLI against the live server
+        run: |
+          node dist/index.js health
+          coverage=$(node dist/index.js health --json | node -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(j.result.metrics.coverage ?? '')")
+          echo "SonarQube coverage: ${coverage}%"
+          node -e "process.exit(Number('${coverage}') >= 90 ? 0 : 1)" || { echo 'coverage did not reach SonarQube'; exit 1; }
+          node dist/index.js health --json | node -e "const j=JSON.parse(require('fs').readFileSync(0,'utf8')); if (j.schemaVersion!==1||!j.result.qualityGate) process.exit(1)"
+          node dist/index.js issues --limit 5
+          # No SONARQUBE_PROJECT: the key comes from the project folder's sonar-project.properties.
+          mkdir -p "$RUNNER_TEMP/other-project" && printf 'sonar.projectKey=sonarqube-mcp\n' > "$RUNNER_TEMP/other-project/sonar-project.properties"
+          (cd "$RUNNER_TEMP/other-project" && env -u SONARQUBE_PROJECT node "$GITHUB_WORKSPACE/dist/index.js" health | tee /dev/stderr | grep -q '(sonarqube-mcp)')
+        env:
+          SONARQUBE_URL: http://localhost:9000
+          SONARQUBE_PROJECT: sonarqube-mcp
+
+  npx-install:
+    name: Install via npx (dist package)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm run build
+      - name: Build the dist package into a local git repo and run it through npx
+        run: |
+          node scripts/make-dist.mjs "$RUNNER_TEMP/pkg"
+          cd "$RUNNER_TEMP/pkg"
+          git init -q && git add -A
+          git -c user.name=ci -c user.email=ci@example.com commit -qm dist
+          cd "$RUNNER_TEMP"
+          npx -y "git+file://$RUNNER_TEMP/pkg" --version
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sonarqube-mcp:ci .
+      - name: Container answers on /healthz and requires auth on /mcp
+        run: |
+          docker run -d --name mcp -p 8080:8080 -e SONARQUBE_MCP_AUTH_TOKEN=ci-secret sonarqube-mcp:ci
+          for i in $(seq 1 20); do curl -sf http://localhost:8080/healthz && break; sleep 1; done
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/mcp -H 'content-type: application/json' -d '{}')" = 401
+          docker logs mcp
+
+  plugin:
+    name: Claude Code plugin
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate the marketplace and the plugin
+        run: |
+          npx -y @anthropic-ai/claude-code plugin validate --strict .
+          npx -y @anthropic-ai/claude-code plugin validate --strict ./plugin
+      - name: The plugin's MCP server command matches what release.yml publishes
+        run: grep -q 'github:metalralf/sonarqube-mcp#dist' plugin/.claude-plugin/plugin.json
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint charts/sonarqube-mcp --set mcpAuthToken=x --set sonarqubeToken=y
+      - run: helm template t charts/sonarqube-mcp --set existingSecret=s > /dev/null

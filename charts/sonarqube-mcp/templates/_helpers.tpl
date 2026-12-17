@@ -18,3 +18,7 @@
 {{- define "sonarqube-mcp.chart" -}}
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
+
+{{- define "sonarqube-mcp.secretName" -}}
+{{- default (include "sonarqube-mcp.fullname" .) .Values.existingSecret }}
+{{- end }}

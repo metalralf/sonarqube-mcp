@@ -1,10 +1,11 @@
-# -- SonarQube MCP Server
+# -- SonarQube MCP Server (Streamable HTTP, stateless: safe to scale horizontally)
 replicaCount: 1
 
 image:
   repository: ghcr.io/metalralf/sonarqube-mcp
-  tag: latest
-  pullPolicy: Always
+  # -- Defaults to the chart appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
 
 nameOverride: ""
 fullnameOverride: ""
@@ -15,26 +16,48 @@ service:
 
 # -- Required: SonarQube instance URL
 sonarqubeUrl: "http://sonarqube:9000"
-# -- Required: SonarQube token (use an existing secret or set via --set)
-sonarqubeToken: ""
-# -- Name of an existing Secret containing SONARQUBE_TOKEN
-existingSecret: ""
-# -- Key in existingSecret that holds the token
-existingSecretKey: "SONARQUBE_TOKEN"
-# -- Optional: default project key
+# -- SonarQube Cloud organization (leave empty for SonarQube Server)
+sonarqubeOrg: ""
+# -- Default project key
 sonarqubeProject: ""
-# -- Enable read-only mode
+
+# -- Existing Secret holding the credentials. Recommended over inline values.
+existingSecret: ""
+# -- Key in existingSecret with the SonarQube token
+existingSecretTokenKey: "SONARQUBE_TOKEN"
+# -- Key in existingSecret with the bearer token MCP clients must send
+existingSecretAuthTokenKey: "SONARQUBE_MCP_AUTH_TOKEN"
+# -- Inline SonarQube token (used only without existingSecret)
+sonarqubeToken: ""
+# -- Inline MCP client auth token (used only without existingSecret)
+mcpAuthToken: ""
+
+# -- Register tools that change SonarQube state (issue transitions, hotspot reviews)
+enableWrites: false
+# -- Hide every tool that changes state, overriding enableWrites
 readOnly: false
-# -- Comma-separated CORS origins
+# -- Comma-separated toolsets (empty = all except analysis)
+toolsets: ""
+# -- Comma-separated Host header values to accept (e.g. your ingress hostname)
+allowedHosts: ""
+# -- Comma-separated browser origins to accept
 allowedOrigins: ""
-# -- Log level: debug, info, warn, error
+# -- debug, info, warn, error
 logLevel: info
 
 resources:
   limits:
     memory: 256Mi
   requests:
-    memory: 128Mi
+    cpu: 50m
+    memory: 96Mi
+
+securityContext:
+  runAsNonRoot: true
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  capabilities:
+    drop: ["ALL"]
 
 nodeSelector: {}
 tolerations: []

@@ -1,0 +1,15 @@
+{
+  "name": "metalralf-sonarqube",
+  "description": "SonarQube for Claude Code: a lightweight MCP server plus skills to fix quality gates, triage issues, review pull requests and security hotspots.",
+  "owner": {
+    "name": "metalralf",
+    "url": "https://github.com/metalralf"
+  },
+  "plugins": [
+    {
+      "name": "sonarqube-mcp",
+      "source": "./plugin",
+      "description": "SonarQube for coding agents: quality gate, issues with data flow, hotspots, coverage and analyses, plus skills to fix, triage and review"
+    }
+  ]
+}

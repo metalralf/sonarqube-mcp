@@ -23,7 +23,7 @@
    ```
    npm run typecheck
    npm test
-   npm run coverage:check
+   npm run build
    ```
 
 3. **Update CHANGELOG.md**
@@ -32,9 +32,10 @@
    - Reference commit hashes or PR numbers
 
 4. **Bump version** in these files:
-   - `package.json` — `version` field
-   - `src/index.mjs` — `version` string
-   - `README.md` — `#version` badge
+   - `package.json` and `package-lock.json` — `version` field (the server reads its version from package.json)
+   - `charts/sonarqube-mcp/Chart.yaml` — `version` and `appVersion`
+   - `plugin/.claude-plugin/plugin.json` — `version` (Claude Code only updates the plugin when it changes)
+   - `README.md` — pinned `#vX.Y.Z` in install snippets
 
 5. **Commit** as `chore: bump to vX.Y.Z`
 
@@ -45,13 +46,14 @@
    git push origin release/vX.Y.Z
    ```
 
-7. **Create GitHub Release** using the tag
+7. **Check the Release workflow**: it publishes `dist-vX.Y.Z` (pinnable npx install) and the `ghcr.io` image tags.
+
+8. **Create GitHub Release** using the tag
    - Title: `vX.Y.Z`
    - Description: paste CHANGELOG entry
 
-8. **Merge `release/vX.Y.Z` back to main** if any fixes were made on the release branch
+9. **Merge `release/vX.Y.Z` back to main** if any fixes were made on the release branch
 
 ## Post-release
 
-- Update the `#version` badge in README if needed
 - Start the next iteration on main

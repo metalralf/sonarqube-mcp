@@ -1,7 +1,0 @@
-{
-  "reporter": ["text", "lcov"],
-  "all": true,
-  "include": ["src/**", "test/**"],
-  "exclude": ["coverage-all/**"],
-  "skip-full": true
-}

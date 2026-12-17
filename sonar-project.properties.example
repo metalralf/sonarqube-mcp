@@ -1,7 +1,5 @@
-sonar.projectKey=sonarcube_mcp
+sonar.projectKey=sonarqube-mcp
 sonar.projectName=sonarqube-mcp
-
-sonar.host.url=http://localhost:9000
 
 sonar.sources=src
 sonar.tests=test
