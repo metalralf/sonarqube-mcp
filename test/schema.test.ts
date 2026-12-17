@@ -9,6 +9,31 @@ const ALL = { SONARQUBE_TOOLSETS: 'system,projects,issues,hotspots,rules,code,me
 /** Rough token count (~4 characters per token), as clients serialize the tool list into the prompt. */
 const tokens = (v: unknown) => Math.round(JSON.stringify(v).length / 4);
 
+/**
+ * What the snapshot locks down: everything an agent sees and relies on, but not the exact
+ * JSON Schema rendering, which varies slightly between zod versions.
+ */
+function contract(tools: Awaited<ReturnType<typeof toolList>>) {
+  const shape = (s: any): unknown =>
+    s && typeof s === 'object'
+      ? {
+          type: s.type,
+          ...(s.enum ? { enum: s.enum } : {}),
+          ...(s.default !== undefined ? { default: s.default } : {}),
+          ...(s.description ? { description: s.description } : {}),
+          ...(s.items ? { items: shape(s.items) } : {}),
+        }
+      : s;
+  return tools.map((t) => ({
+    name: t.name,
+    title: t.title,
+    description: t.description,
+    annotations: t.annotations,
+    required: t.inputSchema.required ?? [],
+    params: Object.fromEntries(Object.entries(t.inputSchema.properties ?? {}).map(([k, v]) => [k, shape(v)])),
+  }));
+}
+
 async function toolList(env: Record<string, string> = {}) {
   const s = await connect({ fetch: fakeSonar({}).fetch, env });
   const { tools } = await s.client.listTools();
@@ -18,7 +43,7 @@ async function toolList(env: Record<string, string> = {}) {
 
 describe('published tool schemas', () => {
   it('match the committed snapshot (run with UPDATE_SNAPSHOTS=1 after an intended change)', async () => {
-    const current = `${JSON.stringify(await toolList(ALL), null, 2)}\n`;
+    const current = `${JSON.stringify(contract(await toolList(ALL)), null, 2)}\n`;
     if (process.env.UPDATE_SNAPSHOTS) writeFileSync(SNAPSHOT, current);
     assert.equal(current, readFileSync(SNAPSHOT, 'utf8'), 'tools/list changed: review the diff, then update the snapshot');
   });

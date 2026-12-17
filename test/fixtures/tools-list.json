@@ -3,328 +3,235 @@
     "name": "sonar_server_info",
     "title": "Server and connection info",
     "description": "Check the connection: whether SonarQube is reachable and UP, its version and edition, whether the token is valid, and how this MCP server is configured (default project, toolsets, read-only). Call this first when other tools fail.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {},
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Server and connection info",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
-    }
+    "required": [],
+    "params": {}
   },
   {
     "name": "sonar_list_projects",
     "title": "List projects",
     "description": "List SonarQube projects the token can browse, optionally filtered by name or key. Use it to find the projectKey other tools need.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "query": {
-          "description": "Filter by part of the project name or key (at least 2 characters).",
-          "type": "string",
-          "minLength": 2
-        },
-        "cursor": {
-          "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page.",
-          "type": "string"
-        },
-        "pageSize": {
-          "default": 50,
-          "description": "Results per page (default 50, max 500).",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 500
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "List projects",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "query": {
+        "type": "string",
+        "description": "Filter by part of the project name or key (at least 2 characters)."
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page."
+      },
+      "pageSize": {
+        "type": "integer",
+        "default": 50,
+        "description": "Results per page (default 50, max 500)."
+      }
     }
   },
   {
     "name": "sonar_project_health",
     "title": "Project health",
     "description": "One-call overview of a project: quality gate status with failing conditions, key metrics (overall and new code), open issue counts by software quality and severity, hotspots to review, and last analysis date. Start here before drilling down.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Project health",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      }
     }
   },
   {
     "name": "sonar_list_branches",
     "title": "List branches and pull requests",
     "description": "List analyzed branches and pull requests of a project with their quality gate status. Community Build only analyzes the main branch.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "List branches and pull requests",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      }
     }
   },
   {
     "name": "sonar_search_issues",
     "title": "Search issues",
     "description": "Search code issues (bugs, vulnerabilities, code smells) in a project, branch or pull request. Defaults to open issues (OPEN, CONFIRMED). Filter by file, software quality, severity, rule, tag or new code. Returns compact results with file paths, line numbers and data-flow steps where SonarQube has them; use sonar_get_rule to learn how to fix a rule and sonar_get_source to read the code.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        },
-        "files": {
-          "description": "Restrict to these files.",
-          "maxItems": 50,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
-          }
-        },
-        "issueKeys": {
-          "description": "Fetch specific issues by key.",
-          "maxItems": 100,
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "softwareQualities": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "MAINTAINABILITY",
-              "RELIABILITY",
-              "SECURITY"
-            ]
-          }
-        },
-        "severities": {
-          "description": "Impact severities.",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "BLOCKER",
-              "HIGH",
-              "MEDIUM",
-              "LOW",
-              "INFO"
-            ]
-          }
-        },
-        "statuses": {
-          "description": "Issue statuses (default OPEN, CONFIRMED).",
-          "type": "array",
-          "items": {
-            "type": "string",
-            "enum": [
-              "OPEN",
-              "CONFIRMED",
-              "FALSE_POSITIVE",
-              "ACCEPTED",
-              "FIXED"
-            ]
-          }
-        },
-        "rules": {
-          "description": "Rule keys, e.g. \"typescript:S1854\".",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "tags": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "newCodeOnly": {
-          "description": "Only issues introduced in the new code period.",
-          "type": "boolean"
-        },
-        "sortBy": {
-          "type": "string",
-          "enum": [
-            "SEVERITY",
-            "FILE_LINE",
-            "CREATION_DATE",
-            "UPDATE_DATE"
-          ]
-        },
-        "ascending": {
-          "type": "boolean"
-        },
-        "includeSummary": {
-          "default": false,
-          "description": "Also return counts by software quality, severity and rule for the whole result set.",
-          "type": "boolean"
-        },
-        "cursor": {
-          "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page.",
-          "type": "string"
-        },
-        "pageSize": {
-          "default": 25,
-          "description": "Results per page (default 25, max 100).",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Search issues",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      },
+      "files": {
+        "type": "array",
+        "description": "Restrict to these files.",
+        "items": {
+          "type": "string",
+          "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
+        }
+      },
+      "issueKeys": {
+        "type": "array",
+        "description": "Fetch specific issues by key.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "softwareQualities": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "MAINTAINABILITY",
+            "RELIABILITY",
+            "SECURITY"
+          ]
+        }
+      },
+      "severities": {
+        "type": "array",
+        "description": "Impact severities.",
+        "items": {
+          "type": "string",
+          "enum": [
+            "BLOCKER",
+            "HIGH",
+            "MEDIUM",
+            "LOW",
+            "INFO"
+          ]
+        }
+      },
+      "statuses": {
+        "type": "array",
+        "description": "Issue statuses (default OPEN, CONFIRMED).",
+        "items": {
+          "type": "string",
+          "enum": [
+            "OPEN",
+            "CONFIRMED",
+            "FALSE_POSITIVE",
+            "ACCEPTED",
+            "FIXED"
+          ]
+        }
+      },
+      "rules": {
+        "type": "array",
+        "description": "Rule keys, e.g. \"typescript:S1854\".",
+        "items": {
+          "type": "string"
+        }
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "newCodeOnly": {
+        "type": "boolean",
+        "description": "Only issues introduced in the new code period."
+      },
+      "sortBy": {
+        "type": "string",
+        "enum": [
+          "SEVERITY",
+          "FILE_LINE",
+          "CREATION_DATE",
+          "UPDATE_DATE"
+        ]
+      },
+      "ascending": {
+        "type": "boolean"
+      },
+      "includeSummary": {
+        "type": "boolean",
+        "default": false,
+        "description": "Also return counts by software quality, severity and rule for the whole result set."
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page."
+      },
+      "pageSize": {
+        "type": "integer",
+        "default": 25,
+        "description": "Results per page (default 25, max 100)."
+      }
     }
   },
   {
     "name": "sonar_get_issue",
     "title": "Get issue details",
     "description": "Get one issue in full: location, data-flow steps (where tainted or null data comes from), comments and status history. Use it before fixing an issue whose line is only the sink, or to see why an issue was accepted before.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "issueKey": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Issue key from sonar_search_issues."
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": [
-        "issueKey"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Get issue details",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "issueKey"
+    ],
+    "params": {
+      "issueKey": {
+        "type": "string",
+        "description": "Issue key from sonar_search_issues."
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      }
     }
   },
   {
     "name": "sonar_change_issue_status",
     "title": "Change issue status",
     "description": "Apply a workflow transition to one or more issues, optionally with a comment explaining why. \"accept\" and \"falsepositive\" need the Administer Issues permission. Use \"accept\" (SonarQube 10.4+) instead of the deprecated \"wontfix\"; \"confirm\"/\"unconfirm\" are deprecated too.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "issueKeys": {
-          "description": "Issue keys from sonar_search_issues.",
-          "minItems": 1,
-          "maxItems": 50,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "transition": {
-          "description": "Workflow transition. Omit to only add a comment.",
-          "type": "string",
-          "enum": [
-            "accept",
-            "falsepositive",
-            "reopen",
-            "resolve",
-            "confirm",
-            "unconfirm",
-            "wontfix"
-          ]
-        },
-        "comment": {
-          "description": "Comment to add to every issue (Markdown supported).",
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4000
-        }
-      },
-      "required": [
-        "issueKeys"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Change issue status",
       "readOnlyHint": false,
@@ -332,149 +239,119 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "issueKeys"
+    ],
+    "params": {
+      "issueKeys": {
+        "type": "array",
+        "description": "Issue keys from sonar_search_issues.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "transition": {
+        "type": "string",
+        "enum": [
+          "accept",
+          "falsepositive",
+          "reopen",
+          "resolve",
+          "confirm",
+          "unconfirm",
+          "wontfix"
+        ],
+        "description": "Workflow transition. Omit to only add a comment."
+      },
+      "comment": {
+        "type": "string",
+        "description": "Comment to add to every issue (Markdown supported)."
+      }
     }
   },
   {
     "name": "sonar_search_hotspots",
     "title": "Search security hotspots",
     "description": "Search security hotspots: security-sensitive code that a human must review. Defaults to TO_REVIEW. Needs a user token (squ_...); analysis tokens get 403.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        },
-        "status": {
-          "default": "TO_REVIEW",
-          "type": "string",
-          "enum": [
-            "TO_REVIEW",
-            "REVIEWED"
-          ]
-        },
-        "resolution": {
-          "description": "Only with status REVIEWED.",
-          "type": "string",
-          "enum": [
-            "FIXED",
-            "SAFE",
-            "ACKNOWLEDGED"
-          ]
-        },
-        "files": {
-          "maxItems": 50,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1,
-            "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
-          }
-        },
-        "newCodeOnly": {
-          "type": "boolean"
-        },
-        "cursor": {
-          "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page.",
-          "type": "string"
-        },
-        "pageSize": {
-          "default": 25,
-          "description": "Results per page (default 25, max 100).",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Search security hotspots",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "TO_REVIEW",
+          "REVIEWED"
+        ],
+        "default": "TO_REVIEW"
+      },
+      "resolution": {
+        "type": "string",
+        "enum": [
+          "FIXED",
+          "SAFE",
+          "ACKNOWLEDGED"
+        ],
+        "description": "Only with status REVIEWED."
+      },
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
+        }
+      },
+      "newCodeOnly": {
+        "type": "boolean"
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page."
+      },
+      "pageSize": {
+        "type": "integer",
+        "default": 25,
+        "description": "Results per page (default 25, max 100)."
+      }
     }
   },
   {
     "name": "sonar_get_hotspot",
     "title": "Get hotspot details",
     "description": "Get one security hotspot: location, rule, data-flow locations and review comments. For the risk explanation and fix guidance, call sonar_get_rule with the returned rule key.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "hotspotKey": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": [
-        "hotspotKey"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Get hotspot details",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "hotspotKey"
+    ],
+    "params": {
+      "hotspotKey": {
+        "type": "string"
+      }
     }
   },
   {
     "name": "sonar_review_hotspot",
     "title": "Review a hotspot",
     "description": "Record a review decision on a security hotspot: REVIEWED with FIXED, SAFE or ACKNOWLEDGED, or back to TO_REVIEW. Add a comment explaining the decision. Requires the Administer Security Hotspots permission.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "hotspotKey": {
-          "type": "string",
-          "minLength": 1
-        },
-        "status": {
-          "type": "string",
-          "enum": [
-            "TO_REVIEW",
-            "REVIEWED"
-          ]
-        },
-        "resolution": {
-          "description": "Required when status is REVIEWED.",
-          "type": "string",
-          "enum": [
-            "FIXED",
-            "SAFE",
-            "ACKNOWLEDGED"
-          ]
-        },
-        "comment": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 4000
-        }
-      },
-      "required": [
-        "hotspotKey",
-        "status"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Review a hotspot",
       "readOnlyHint": false,
@@ -482,365 +359,267 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "hotspotKey",
+      "status"
+    ],
+    "params": {
+      "hotspotKey": {
+        "type": "string"
+      },
+      "status": {
+        "type": "string",
+        "enum": [
+          "TO_REVIEW",
+          "REVIEWED"
+        ]
+      },
+      "resolution": {
+        "type": "string",
+        "enum": [
+          "FIXED",
+          "SAFE",
+          "ACKNOWLEDGED"
+        ],
+        "description": "Required when status is REVIEWED."
+      },
+      "comment": {
+        "type": "string"
+      }
     }
   },
   {
     "name": "sonar_get_rule",
     "title": "Explain a rule",
     "description": "Explain a SonarQube rule: why it matters and how to fix it, as plain text. Pass the rule key from an issue or hotspot (e.g. \"typescript:S1854\"). Some rules have framework-specific fix guidance; pass context to pick one.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "ruleKey": {
-          "type": "string",
-          "minLength": 3,
-          "description": "Rule key, e.g. \"java:S2259\"."
-        },
-        "context": {
-          "description": "Framework context key for \"how to fix\" (e.g. \"spring\"); listed in the response when available.",
-          "type": "string"
-        }
-      },
-      "required": [
-        "ruleKey"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Explain a rule",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "ruleKey"
+    ],
+    "params": {
+      "ruleKey": {
+        "type": "string",
+        "description": "Rule key, e.g. \"java:S2259\"."
+      },
+      "context": {
+        "type": "string",
+        "description": "Framework context key for \"how to fix\" (e.g. \"spring\"); listed in the response when available."
+      }
     }
   },
   {
     "name": "sonar_get_source",
     "title": "Read source with coverage",
     "description": "Read source lines of a file as SonarQube analyzed it, with line numbers. Optionally mark coverage (uncovered / partially covered lines) and add git blame (author, date, revision). At most 500 lines per call.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "file": {
-          "type": "string",
-          "minLength": 1,
-          "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        },
-        "from": {
-          "default": 1,
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "to": {
-          "description": "Last line (default from + 199, at most from + 499).",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 9007199254740991
-        },
-        "coverage": {
-          "default": false,
-          "description": "Report uncovered and partially covered lines.",
-          "type": "boolean"
-        },
-        "blame": {
-          "default": false,
-          "description": "Add author, date and revision per line.",
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "file"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Read source with coverage",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "file"
+    ],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "file": {
+        "type": "string",
+        "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      },
+      "from": {
+        "type": "integer",
+        "default": 1
+      },
+      "to": {
+        "type": "integer",
+        "description": "Last line (default from + 199, at most from + 499)."
+      },
+      "coverage": {
+        "type": "boolean",
+        "default": false,
+        "description": "Report uncovered and partially covered lines."
+      },
+      "blame": {
+        "type": "boolean",
+        "default": false,
+        "description": "Add author, date and revision per line."
+      }
     }
   },
   {
     "name": "sonar_get_duplications",
     "title": "Get duplicated blocks",
     "description": "List duplicated code blocks in a file and where each block is duplicated (same or other files). Use sonar_find_files with metric duplicated_lines_density to find the worst files first.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "file": {
-          "type": "string",
-          "minLength": 1,
-          "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "required": [
-        "file"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Get duplicated blocks",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "file"
+    ],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "file": {
+        "type": "string",
+        "description": "File path relative to the project root (e.g. \"src/app.ts\"), or a full component key (\"my_project:src/app.ts\")."
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      }
     }
   },
   {
     "name": "sonar_get_measures",
     "title": "Get measures",
     "description": "Get metric values for a project or a single file. Common keys: coverage, line_coverage, branch_coverage, uncovered_lines, duplicated_lines_density, ncloc, complexity, cognitive_complexity, violations, bugs, vulnerabilities, code_smells, sqale_index (tech debt, minutes), reliability_rating, security_rating, sqale_rating; prefix new_ for new code (new_coverage, new_violations).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "file": {
-          "description": "File path or component key. Omit for the whole project.",
-          "type": "string"
-        },
-        "metrics": {
-          "minItems": 1,
-          "maxItems": 75,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[a-z0-9_]+$"
-          }
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Get measures",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "file": {
+        "type": "string",
+        "description": "File path or component key. Omit for the whole project."
+      },
+      "metrics": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      }
     }
   },
   {
     "name": "sonar_find_files",
     "title": "Find worst files by metric",
     "description": "Rank a project's files by a metric, worst first, to decide what to fix: lowest coverage, most duplication, highest cognitive complexity, most issues, most uncovered lines, and so on. Common keys: coverage, line_coverage, branch_coverage, uncovered_lines, duplicated_lines_density, ncloc, complexity, cognitive_complexity, violations, bugs, vulnerabilities, code_smells, sqale_index (tech debt, minutes), reliability_rating, security_rating, sqale_rating; prefix new_ for new code (new_coverage, new_violations).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "metric": {
-          "default": "uncovered_lines",
-          "description": "Metric to rank by (default uncovered_lines).",
-          "type": "string",
-          "pattern": "^[a-z0-9_]+$"
-        },
-        "extraMetrics": {
-          "description": "Additional metrics to return per file.",
-          "maxItems": 10,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[a-z0-9_]+$"
-          }
-        },
-        "order": {
-          "default": "worst",
-          "type": "string",
-          "enum": [
-            "worst",
-            "best"
-          ]
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        },
-        "cursor": {
-          "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page.",
-          "type": "string"
-        },
-        "pageSize": {
-          "default": 20,
-          "description": "Results per page (default 20, max 100).",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 100
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Find worst files by metric",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "metric": {
+        "type": "string",
+        "default": "uncovered_lines",
+        "description": "Metric to rank by (default uncovered_lines)."
+      },
+      "extraMetrics": {
+        "type": "array",
+        "description": "Additional metrics to return per file.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "order": {
+        "type": "string",
+        "enum": [
+          "worst",
+          "best"
+        ],
+        "default": "worst"
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      },
+      "cursor": {
+        "type": "string",
+        "description": "Opaque cursor from a previous response (nextCursor) to fetch the next page."
+      },
+      "pageSize": {
+        "type": "integer",
+        "default": 20,
+        "description": "Results per page (default 20, max 100)."
+      }
     }
   },
   {
     "name": "sonar_metrics_history",
     "title": "Metric history",
     "description": "Get how metrics changed across past analyses (e.g. coverage trend over the last 30 days). Returns one [date, value] pair per analysis.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectKey": {
-          "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.",
-          "type": "string",
-          "minLength": 1
-        },
-        "metrics": {
-          "minItems": 1,
-          "maxItems": 15,
-          "type": "array",
-          "items": {
-            "type": "string",
-            "pattern": "^[a-z0-9_]+$"
-          }
-        },
-        "days": {
-          "default": 30,
-          "description": "How far back to look.",
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 3650
-        },
-        "branch": {
-          "description": "Branch name. Omit for the main branch. Not combinable with pullRequest.",
-          "type": "string",
-          "minLength": 1
-        },
-        "pullRequest": {
-          "description": "Pull request ID. Not combinable with branch.",
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Metric history",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "projectKey": {
+        "type": "string",
+        "description": "Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys."
+      },
+      "metrics": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "days": {
+        "type": "integer",
+        "default": 30,
+        "description": "How far back to look."
+      },
+      "branch": {
+        "type": "string",
+        "description": "Branch name. Omit for the main branch. Not combinable with pullRequest."
+      },
+      "pullRequest": {
+        "type": "string",
+        "description": "Pull request ID. Not combinable with branch."
+      }
     }
   },
   {
     "name": "sonar_run_analysis",
     "title": "Run a SonarQube analysis",
     "description": "Analyze a local project directory with SonarScanner (Docker image or sonar-scanner on PATH), wait for SonarQube to process it, and return the quality gate. Analyses of real projects often outlast one call: if it is still running you get a jobId; call sonar_get_analysis_status with it. Uses sonar-project.properties when present. Build compiled languages (Java, C#, C++) and generate coverage reports first. Only directories under SONARQUBE_ANALYSIS_ROOTS are allowed.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "projectDir": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Project directory: absolute, or relative to the first analysis root."
-        },
-        "projectKey": {
-          "description": "Defaults to sonar-project.properties, then SONARQUBE_PROJECT.",
-          "type": "string",
-          "minLength": 1
-        },
-        "sources": {
-          "description": "Comma-separated source directories (default from sonar-project.properties, else \".\").",
-          "type": "string"
-        },
-        "tests": {
-          "description": "Comma-separated test directories.",
-          "type": "string"
-        },
-        "exclusions": {
-          "description": "Glob patterns to exclude. Defaults exclude node_modules, dist, build, target, vendor, coverage.",
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "properties": {
-          "description": "Extra analysis properties as key=value, e.g. [\"sonar.javascript.lcov.reportPaths=coverage/lcov.info\"]. Credentials and host cannot be set.",
-          "maxItems": 50,
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "waitSeconds": {
-          "default": 45,
-          "description": "How long to wait in this call before returning a jobId to poll (default 45, max 55: most clients time out a call at 60 s).",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 55
-        }
-      },
-      "required": [
-        "projectDir"
-      ],
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Run a SonarQube analysis",
       "readOnlyHint": false,
@@ -848,38 +627,67 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [
+      "projectDir"
+    ],
+    "params": {
+      "projectDir": {
+        "type": "string",
+        "description": "Project directory: absolute, or relative to the first analysis root."
+      },
+      "projectKey": {
+        "type": "string",
+        "description": "Defaults to sonar-project.properties, then SONARQUBE_PROJECT."
+      },
+      "sources": {
+        "type": "string",
+        "description": "Comma-separated source directories (default from sonar-project.properties, else \".\")."
+      },
+      "tests": {
+        "type": "string",
+        "description": "Comma-separated test directories."
+      },
+      "exclusions": {
+        "type": "array",
+        "description": "Glob patterns to exclude. Defaults exclude node_modules, dist, build, target, vendor, coverage.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "properties": {
+        "type": "array",
+        "description": "Extra analysis properties as key=value, e.g. [\"sonar.javascript.lcov.reportPaths=coverage/lcov.info\"]. Credentials and host cannot be set.",
+        "items": {
+          "type": "string"
+        }
+      },
+      "waitSeconds": {
+        "type": "integer",
+        "default": 45,
+        "description": "How long to wait in this call before returning a jobId to poll (default 45, max 55: most clients time out a call at 60 s)."
+      }
     }
   },
   {
     "name": "sonar_get_analysis_status",
     "title": "Analysis status",
     "description": "Check on, or wait for, an analysis started with sonar_run_analysis. Returns the final result (success, quality gate, errors) once finished; otherwise the current phase. Omit jobId to list recent analyses.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "jobId": {
-          "description": "The jobId returned by sonar_run_analysis.",
-          "type": "string"
-        },
-        "waitSeconds": {
-          "default": 45,
-          "description": "How long to wait in this call before returning a jobId to poll (default 45, max 55: most clients time out a call at 60 s).",
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 55
-        }
-      },
-      "$schema": "http://json-schema.org/draft-07/schema#"
-    },
     "annotations": {
       "title": "Analysis status",
       "readOnlyHint": true,
       "openWorldHint": false
     },
-    "execution": {
-      "taskSupport": "forbidden"
+    "required": [],
+    "params": {
+      "jobId": {
+        "type": "string",
+        "description": "The jobId returned by sonar_run_analysis."
+      },
+      "waitSeconds": {
+        "type": "integer",
+        "default": 45,
+        "description": "How long to wait in this call before returning a jobId to poll (default 45, max 55: most clients time out a call at 60 s)."
+      }
     }
   }
 ]
