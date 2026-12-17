@@ -17,6 +17,7 @@ import {
   projectKey,
   pullRequest,
   resolveProject,
+  list,
 } from './common.ts';
 
 const SOFTWARE_QUALITIES = ['MAINTAINABILITY', 'RELIABILITY', 'SECURITY'] as const;
@@ -40,6 +41,33 @@ interface ApiIssue {
   cleanCodeAttribute?: string;
   textRange?: { startLine: number; endLine: number };
   author?: string;
+  flows?: ApiFlow[];
+  comments?: { login?: string; markdown?: string; htmlText?: string; createdAt?: string }[];
+}
+
+interface ApiFlow {
+  type?: string;
+  description?: string;
+  locations?: { component?: string; textRange?: { startLine: number }; msg?: string }[];
+}
+
+const MAX_FLOWS = 5;
+const MAX_LOCATIONS = 20;
+
+/**
+ * Secondary locations of an issue. For taint analysis and symbolic execution the issue line
+ * is only the sink; the flow shows where the data comes from, which agents need to fix it.
+ */
+export function compactFlows(flows: ApiFlow[] | undefined) {
+  const out = (flows ?? [])
+    .map((f) => ({
+      ...(f.type ? { type: f.type } : {}),
+      ...(f.description ? { description: f.description } : {}),
+      steps: (f.locations ?? []).slice(0, MAX_LOCATIONS).map((l) => ({ file: filePath(l.component), line: l.textRange?.startLine, message: l.msg || undefined })),
+    }))
+    .filter((f) => f.steps.length)
+    .slice(0, MAX_FLOWS);
+  return out.length ? out : undefined;
 }
 
 interface IssueSearch {
@@ -63,6 +91,7 @@ const compactIssue = (i: ApiIssue) => ({
   effort: i.effort,
   ...(i.tags?.length ? { tags: i.tags } : {}),
   created: i.creationDate,
+  flows: compactFlows(i.flows),
 });
 
 export const searchIssues = defineTool({
@@ -70,19 +99,19 @@ export const searchIssues = defineTool({
   title: 'Search issues',
   toolset: 'issues',
   description:
-    'Search code issues (bugs, vulnerabilities, code smells) in a project, branch or pull request. Defaults to open issues (OPEN, CONFIRMED). Filter by file, software quality, severity, rule, tag or new code. Returns compact results with file paths and line numbers; use sonar_get_rule to learn how to fix a rule and sonar_get_source to read the code.',
+    'Search code issues (bugs, vulnerabilities, code smells) in a project, branch or pull request. Defaults to open issues (OPEN, CONFIRMED). Filter by file, software quality, severity, rule, tag or new code. Returns compact results with file paths, line numbers and data-flow steps where SonarQube has them; use sonar_get_rule to learn how to fix a rule and sonar_get_source to read the code.',
   annotations: READ_ONLY,
   input: {
     projectKey,
     branch,
     pullRequest,
-    files: z.array(file).max(50).optional().describe('Restrict to these files.'),
-    issueKeys: z.array(z.string()).max(100).optional().describe('Fetch specific issues by key.'),
-    softwareQualities: z.array(z.enum(SOFTWARE_QUALITIES)).optional(),
-    severities: z.array(z.enum(IMPACT_SEVERITIES)).optional().describe('Impact severities.'),
-    statuses: z.array(z.enum(ISSUE_STATUSES)).optional().describe('Issue statuses (default OPEN, CONFIRMED).'),
-    rules: z.array(z.string()).optional().describe('Rule keys, e.g. "typescript:S1854".'),
-    tags: z.array(z.string()).optional(),
+    files: list(file, { max: 50 }).optional().describe('Restrict to these files.'),
+    issueKeys: list(z.string(), { max: 100 }).optional().describe('Fetch specific issues by key.'),
+    softwareQualities: list(z.enum(SOFTWARE_QUALITIES)).optional(),
+    severities: list(z.enum(IMPACT_SEVERITIES)).optional().describe('Impact severities.'),
+    statuses: list(z.enum(ISSUE_STATUSES)).optional().describe('Issue statuses (default OPEN, CONFIRMED).'),
+    rules: list(z.string()).optional().describe('Rule keys, e.g. "typescript:S1854".'),
+    tags: list(z.string()).optional(),
     newCodeOnly: z.boolean().optional().describe('Only issues introduced in the new code period.'),
     sortBy: z.enum(['SEVERITY', 'FILE_LINE', 'CREATION_DATE', 'UPDATE_DATE']).optional(),
     ascending: z.boolean().optional(),
@@ -148,7 +177,7 @@ export const changeIssueStatus = defineTool({
     'Apply a workflow transition to one or more issues, optionally with a comment explaining why. "accept" and "falsepositive" need the Administer Issues permission. Use "accept" (SonarQube 10.4+) instead of the deprecated "wontfix"; "confirm"/"unconfirm" are deprecated too.',
   annotations: WRITE,
   input: {
-    issueKeys: z.array(z.string().min(1)).min(1).max(50).describe('Issue keys from sonar_search_issues.'),
+    issueKeys: list(z.string().min(1), { min: 1, max: 50 }).describe('Issue keys from sonar_search_issues.'),
     transition: z
       .enum(['accept', 'falsepositive', 'reopen', 'resolve', 'confirm', 'unconfirm', 'wontfix'])
       .optional()
@@ -178,4 +207,40 @@ export const changeIssueStatus = defineTool({
   },
 });
 
-export const issueTools = [searchIssues, changeIssueStatus];
+interface Changelog {
+  changelog: { user?: string; creationDate: string; diffs: { key: string; oldValue?: string; newValue?: string }[] }[];
+}
+
+export const getIssue = defineTool({
+  name: 'sonar_get_issue',
+  title: 'Get issue details',
+  toolset: 'issues',
+  description:
+    'Get one issue in full: location, data-flow steps (where tainted or null data comes from), comments and status history. Use it before fixing an issue whose line is only the sink, or to see why an issue was accepted before.',
+  annotations: READ_ONLY,
+  input: {
+    issueKey: z.string().min(1).describe('Issue key from sonar_search_issues.'),
+    branch,
+    pullRequest,
+  },
+  async handler(args, ctx) {
+    const [search, changelog] = await Promise.all([
+      ctx.client.get<IssueSearch>('/api/issues/search', { issues: args.issueKey, ...branchParams(args), additionalFields: 'comments' }),
+      ctx.client.get<Changelog>('/api/issues/changelog', { issue: args.issueKey }).catch(() => ({ changelog: [] })),
+    ]);
+    const issue = search.issues[0];
+    if (!issue) throw new UserError(`Issue ${args.issueKey} not found${args.branch || args.pullRequest ? ' on that branch or pull request' : ''}.`);
+    return {
+      ...compactIssue(issue),
+      rule: issue.rule,
+      comments: (issue.comments ?? []).map((c) => ({ by: c.login, at: c.createdAt, text: c.markdown ?? c.htmlText })),
+      history: changelog.changelog.map((c) => ({
+        at: c.creationDate,
+        by: c.user,
+        changes: c.diffs.map((d) => `${d.key}: ${d.oldValue ?? '∅'} → ${d.newValue ?? '∅'}`),
+      })),
+    };
+  },
+});
+
+export const issueTools = [searchIssues, getIssue, changeIssueStatus];

@@ -61,6 +61,35 @@ describe('SonarClient', () => {
     await assert.rejects(client.get('/api/x'), (e: SonarApiError) => e.status === 0 && /Cannot reach SonarQube at http:\/\/down/.test(e.message));
   });
 
+  it('falls back from Bearer to Basic for SonarQube before 10.0, and remembers it', async () => {
+    const fake = fakeSonar({ '/api/x': (_p, call) => (call.headers.authorization?.startsWith('Basic ') ? { ok: true } : reply(401)) });
+    const url = 'http://old-sonar';
+    assert.deepEqual(await new SonarClient({ url, token: 'old', fetch: fake.fetch }).get('/api/x'), { ok: true });
+    assert.deepEqual(fake.calls.map((c) => c.headers.authorization?.split(' ')[0]), ['Bearer', 'Basic']);
+    // A new client for the same server and token (as in HTTP mode) goes straight to Basic.
+    await new SonarClient({ url, token: 'old', fetch: fake.fetch }).get('/api/x');
+    assert.equal(fake.calls.at(-1)?.headers.authorization?.split(' ')[0], 'Basic');
+    assert.equal(fake.calls.length, 3);
+  });
+
+  it('reports a bad token once both schemes fail', async () => {
+    const fake = fakeSonar({ '/api/x': () => reply(401) });
+    await assert.rejects(new SonarClient({ url: 'http://s2', token: 'bad', fetch: fake.fetch }).get('/api/x'), (e: SonarApiError) => e.status === 401);
+    assert.equal(fake.calls.length, 2);
+  });
+
+  it('recovers after SonarQube restarts', async () => {
+    let up = false;
+    const flaky = (async (input: string | URL | Request) => {
+      if (!up) throw new TypeError('fetch failed: ECONNREFUSED');
+      return new Response(JSON.stringify({ ok: String(input) }), { status: 200 });
+    }) as typeof fetch;
+    const client = new SonarClient({ url: 'http://s3', token: 't', fetch: flaky, retries: 0 });
+    await assert.rejects(client.get('/api/x'), /Cannot reach SonarQube/);
+    up = true;
+    assert.deepEqual(await client.get('/api/x'), { ok: 'http://s3/api/x' });
+  });
+
   it('builds UI links', () => {
     const client = new SonarClient({ url: 'http://s', token: 't' });
     assert.equal(client.link('/dashboard', { id: 'p', branch: undefined }), 'http://s/dashboard?id=p');

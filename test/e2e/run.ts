@@ -45,6 +45,7 @@ await call('sonar_search_issues', { severities: ['HIGH', 'MEDIUM'], softwareQual
 const first = issues?.issues?.[0];
 if (first) {
   await call('sonar_get_rule', { ruleKey: first.rule });
+  await call('sonar_get_issue', { issueKey: first.key });
   await call('sonar_search_issues', { files: [first.file] });
   await call('sonar_get_source', { file: first.file, from: Math.max(1, (first.line ?? 1) - 3), to: (first.line ?? 1) + 3, coverage: true, blame: true });
   await call('sonar_get_duplications', { file: first.file });

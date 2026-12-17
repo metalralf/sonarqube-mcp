@@ -32,8 +32,10 @@ sonarqubeToken: ""
 # -- Inline MCP client auth token (used only without existingSecret)
 mcpAuthToken: ""
 
-# -- Hide tools that change SonarQube state
-readOnly: true
+# -- Register tools that change SonarQube state (issue transitions, hotspot reviews)
+enableWrites: false
+# -- Hide every tool that changes state, overriding enableWrites
+readOnly: false
 # -- Comma-separated toolsets (empty = all except analysis)
 toolsets: ""
 # -- Comma-separated Host header values to accept (e.g. your ingress hostname)

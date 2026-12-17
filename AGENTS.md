@@ -41,6 +41,8 @@ Tests use Node's built-in TypeScript type stripping, so code must be erasable sy
 4. Throw `UserError` for bad input; let `SonarApiError` propagate (the server adds the hint).
 5. Test it through `connect()` + `fakeSonar()`, asserting both the API parameters sent and the result. Cover behaviour, not lines.
 6. If it hits a new endpoint, add it to `test/e2e/run.ts`.
+7. Review the `tools/list` change and refresh the snapshot: `UPDATE_SNAPSHOTS=1 npm test`. The schema test also enforces a token budget and bans JSON Schema features stricter clients reject (anyOf/oneOf, free-form objects, non-string enums). Use `list()` for array parameters.
+8. Long-running work must not block a call past ~55 s: return a handle and let the agent poll (see `sonar_run_analysis`), and report progress through `extra.progress`.
 
 Prefer extending an existing tool with a parameter over adding a near-duplicate tool. Fewer, clearer tools work better for agents.
 

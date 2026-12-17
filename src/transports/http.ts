@@ -2,13 +2,13 @@ import { timingSafeEqual } from 'node:crypto';
 import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import type { Config } from '../config.ts';
+import { TOOLSETS, type Config, type Toolset } from '../config.ts';
 import type { Logger } from '../logger.ts';
 import { VERSION, createServer, type ServerDeps } from '../server.ts';
 
 const MAX_BODY = 1024 * 1024;
 const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]', '::1'];
-const CORS_HEADERS = 'content-type, authorization, mcp-session-id, mcp-protocol-version, last-event-id';
+const CORS_HEADERS = 'content-type, authorization, mcp-session-id, mcp-protocol-version, last-event-id, x-sonarqube-toolsets, x-sonarqube-read-only';
 
 export interface HttpServerHandle {
   server: Server;
@@ -40,6 +40,26 @@ function rpcError(res: ServerResponse, status: number, message: string, headers:
   json(res, status, { jsonrpc: '2.0', error: { code: -32000, message }, id: null }, headers);
 }
 
+/**
+ * Lets a client ask for fewer tools than the server offers, per request:
+ * X-Sonarqube-Toolsets: issues,rules  and/or  X-Sonarqube-Read-Only: true.
+ * Headers can only narrow the server's configuration, never widen it.
+ */
+export function narrowConfig(config: Config, toolsetsHeader: string | string[] | undefined, readOnlyHeader: string | string[] | undefined): Config {
+  const ts = Array.isArray(toolsetsHeader) ? toolsetsHeader.join(',') : toolsetsHeader;
+  const ro = Array.isArray(readOnlyHeader) ? readOnlyHeader[0] : readOnlyHeader;
+  if (!ts && !ro) return config;
+  let toolsets = config.toolsets;
+  if (ts) {
+    const wanted = ts.split(',').map((t) => t.trim()).filter(Boolean);
+    const unknown = wanted.filter((t) => !(TOOLSETS as readonly string[]).includes(t));
+    if (unknown.length) throw new Error(`Unknown toolset(s) in X-Sonarqube-Toolsets: ${unknown.join(', ')}. Valid: ${TOOLSETS.join(', ')}`);
+    toolsets = new Set(wanted.filter((t): t is Toolset => config.toolsets.has(t as Toolset)));
+  }
+  const readOnly = config.readOnly || /^(true|1|yes)$/i.test(ro ?? '');
+  return { ...config, toolsets, readOnly, enableWrites: config.enableWrites && !readOnly };
+}
+
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -65,13 +85,24 @@ export async function startHttpServer(config: Config, logger: Logger, deps: Serv
   // DNS-rebinding protection: on a loopback bind, only accept loopback Host headers unless told otherwise.
   const allowedHosts = config.http.allowedHosts.length ? config.http.allowedHosts : loopbackBind ? LOOPBACK_HOSTS : [];
 
+  const isLoopbackOrigin = (origin: string) => {
+    const h = hostnameOf(origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, ''));
+    return h !== undefined && LOOPBACK_HOSTS.includes(h);
+  };
+  /**
+   * Origin checks stop a web page in the user's browser from driving the server (DNS rebinding).
+   * - An explicit allowlist always wins.
+   * - Loopback origins are always fine.
+   * - On a non-loopback bind with bearer auth and no allowlist, other origins are accepted: the page
+   *   would still need the token, and desktop clients (Electron, IDE webviews) send their own origins
+   *   (cf. SonarSource/sonarqube-mcp-server#462).
+   * - On a loopback bind without an allowlist, only loopback origins are accepted.
+   */
   const originAllowed = (origin: string) => {
     if (allowedOrigins.includes('*') || allowedOrigins.includes(origin)) return true;
-    if (!allowedOrigins.length && loopbackBind) {
-      const h = hostnameOf(origin.replace(/^[a-z]+:\/\//i, ''));
-      return h !== undefined && LOOPBACK_HOSTS.includes(h);
-    }
-    return false;
+    if (allowedOrigins.length) return false;
+    if (isLoopbackOrigin(origin)) return true;
+    return !loopbackBind && Boolean(authToken);
   };
 
   const handle = async (req: IncomingMessage, res: ServerResponse) => {
@@ -128,8 +159,15 @@ export async function startHttpServer(config: Config, logger: Logger, deps: Serv
       return json(res, status, { jsonrpc: '2.0', error: { code: -32700, message: (err as Error).message }, id: null }, cors);
     }
 
+    let requestConfig = config;
+    try {
+      requestConfig = narrowConfig(config, req.headers['x-sonarqube-toolsets'], req.headers['x-sonarqube-read-only']);
+    } catch (err) {
+      return json(res, 400, { jsonrpc: '2.0', error: { code: -32602, message: (err as Error).message }, id: null }, cors);
+    }
+
     for (const [k, v] of Object.entries(cors)) res.setHeader(k, v);
-    const mcp = createServer(config, { ...deps, logger });
+    const mcp = createServer(requestConfig, { ...deps, logger });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
       void transport.close();

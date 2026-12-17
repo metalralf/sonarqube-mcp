@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import type { RequestHandlerExtra } from '@modelcontextprotocol/sdk/shared/protocol.js';
+import type { CallToolResult, ServerNotification, ServerRequest } from '@modelcontextprotocol/sdk/types.js';
 import * as z from 'zod';
 import { execProcess, type ExecFn } from './analysis/scanner.ts';
 import type { Config } from './config.ts';
@@ -9,7 +10,7 @@ import { silentLogger } from './logger.ts';
 import { SonarApiError, SonarClient } from './sonar/client.ts';
 import { analysisTools } from './tools/analysis.ts';
 import { codeTools } from './tools/code.ts';
-import { UserError, type ToolContext, type ToolDefinition } from './tools/common.ts';
+import { UserError, type CallExtra, type ToolContext, type ToolDefinition } from './tools/common.ts';
 import { hotspotTools } from './tools/hotspots.ts';
 import { issueTools } from './tools/issues.ts';
 import { measureTools } from './tools/measures.ts';
@@ -30,8 +31,18 @@ export const ALL_TOOLS: readonly ToolDefinition<any>[] = [
   ...analysisTools,
 ];
 
-export function enabledTools(config: Pick<Config, 'toolsets' | 'readOnly'>): ToolDefinition<any>[] {
-  return ALL_TOOLS.filter((t) => config.toolsets.has(t.toolset) && !(config.readOnly && t.write));
+/**
+ * Tools to register. Write tools that change SonarQube need SONARQUBE_ENABLE_WRITES=true (agents
+ * try to call tools they can see, so disabled tools are not registered at all). The analysis
+ * toolset is already an explicit opt-in. SONARQUBE_READ_ONLY=true hides every write tool.
+ */
+export function enabledTools(config: Pick<Config, 'toolsets' | 'readOnly' | 'enableWrites'>): ToolDefinition<any>[] {
+  return ALL_TOOLS.filter((t) => {
+    if (!config.toolsets.has(t.toolset)) return false;
+    if (!t.write) return true;
+    if (config.readOnly) return false;
+    return t.toolset === 'analysis' || config.enableWrites;
+  });
 }
 
 const INSTRUCTIONS = `Tools for SonarQube code quality and security data.
@@ -78,10 +89,20 @@ export function createServer(config: Config, deps: ServerDeps = {}): McpServer {
         inputSchema: tool.input,
         annotations: { title: tool.title, ...tool.annotations },
       },
-      async (args: Record<string, unknown>): Promise<CallToolResult> => {
+      async (args: Record<string, unknown>, sdkExtra: RequestHandlerExtra<ServerRequest, ServerNotification>): Promise<CallToolResult> => {
         const started = Date.now();
+        const progressToken = sdkExtra._meta?.progressToken;
+        const extra: CallExtra = {
+          signal: sdkExtra.signal,
+          progress: async (progress, message, total) => {
+            if (progressToken === undefined) return;
+            await sdkExtra
+              .sendNotification({ method: 'notifications/progress', params: { progressToken, progress, ...(total ? { total } : {}), ...(message ? { message } : {}) } })
+              .catch(() => undefined);
+          },
+        };
         try {
-          const data = await tool.handler(args as never, ctx);
+          const data = await tool.handler(args as never, ctx, extra);
           logger.debug(`${tool.name} ok in ${Date.now() - started} ms`);
           // Serialize once so the text and structured forms are identical and free of undefined fields.
           const text = JSON.stringify(data);

@@ -54,6 +54,8 @@ spec:
               value: "8080"
             - name: SONARQUBE_READ_ONLY
               value: {{ .Values.readOnly | quote }}
+            - name: SONARQUBE_ENABLE_WRITES
+              value: {{ .Values.enableWrites | quote }}
             - name: SONARQUBE_TOOLSETS
               value: {{ .Values.toolsets | quote }}
             - name: SONARQUBE_HTTP_ALLOWED_HOSTS

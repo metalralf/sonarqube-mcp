@@ -3,7 +3,7 @@ import { request } from 'node:http';
 import { after, before, describe, it } from 'node:test';
 import { loadConfig } from '../src/config.ts';
 import { silentLogger } from '../src/logger.ts';
-import { startHttpServer, type HttpServerHandle } from '../src/transports/http.ts';
+import { narrowConfig, startHttpServer, type HttpServerHandle } from '../src/transports/http.ts';
 import { baseEnv, fakeSonar } from './helpers.ts';
 
 const TOKEN = 'mcp-secret-token';
@@ -70,6 +70,17 @@ describe('Streamable HTTP transport', () => {
     assert.equal(call.result.structuredContent.status, 'UP');
   });
 
+  it('narrows the tool list per request with X-Sonarqube-Toolsets / X-Sonarqube-Read-Only', async () => {
+    const proto = { 'mcp-protocol-version': '2025-06-18' };
+    const list = async (h: Record<string, string>) =>
+      ((await (await post({ jsonrpc: '2.0', id: 9, method: 'tools/list' }, { ...proto, ...h })).json()) as { result: { tools: { name: string }[] } }).result.tools
+        .map((t) => t.name)
+        .sort();
+    assert.deepEqual(await list({ 'x-sonarqube-toolsets': 'rules, system' }), ['sonar_get_rule', 'sonar_server_info']);
+    const bad = await post({ jsonrpc: '2.0', id: 10, method: 'tools/list' }, { ...proto, 'x-sonarqube-toolsets': 'nope' });
+    assert.equal(bad.status, 400);
+  });
+
   it('returns 405 for GET (stateless server) and 404 elsewhere', async () => {
     assert.equal((await fetch(http.url, { headers: { authorization: `Bearer ${TOKEN}` } })).status, 405);
     assert.equal((await fetch(http.url.replace('/mcp', '/tools'))).status, 404);
@@ -78,5 +89,40 @@ describe('Streamable HTTP transport', () => {
   it('rejects malformed JSON', async () => {
     const res = await fetch(http.url, { method: 'POST', headers: { ...headers, authorization: `Bearer ${TOKEN}` }, body: '{oops' });
     assert.equal(res.status, 400);
+  });
+});
+
+describe('narrowConfig', () => {
+  const config = loadConfig({ ...baseEnv, SONARQUBE_TOOLSETS: 'issues,rules', SONARQUBE_ENABLE_WRITES: 'true' });
+  it('can only narrow, never widen', () => {
+    assert.deepEqual([...narrowConfig(config, 'issues,hotspots', undefined).toolsets], ['issues']);
+    const ro = narrowConfig(config, undefined, 'true');
+    assert.equal(ro.readOnly, true);
+    assert.equal(ro.enableWrites, false);
+    assert.equal(narrowConfig(config, undefined, undefined), config);
+  });
+});
+
+describe('Origin policy on a public bind', () => {
+  it('accepts desktop-client origins when bearer auth is on and no allowlist is set, but honours an allowlist', async () => {
+    for (const [allowed, expected] of [['', 200], ['https://ide.example', 403]] as const) {
+      const config = loadConfig({
+        ...baseEnv,
+        SONARQUBE_TRANSPORT: 'http',
+        SONARQUBE_HTTP_HOST: '0.0.0.0',
+        SONARQUBE_HTTP_PORT: '0',
+        SONARQUBE_MCP_AUTH_TOKEN: TOKEN,
+        SONARQUBE_HTTP_ALLOWED_ORIGINS: allowed,
+      });
+      const h = await startHttpServer(config, silentLogger, { fetch: fakeSonar({}).fetch });
+      const url = h.url.replace(/\/\/[^/]+/, `//127.0.0.1:${(h.server.address() as { port: number }).port}`);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { ...headers, authorization: `Bearer ${TOKEN}`, origin: 'vscode-file://vscode-app' },
+        body: JSON.stringify(init),
+      });
+      assert.equal(res.status, expected, `allowlist "${allowed}"`);
+      await h.close();
+    }
   });
 });

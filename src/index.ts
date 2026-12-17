@@ -22,7 +22,7 @@ async function main() {
   const logger = createLogger(config.logLevel);
   if (!config.token) logger.warn('SONARQUBE_TOKEN is not set: only public data will be readable.');
   logger.info(
-    `v${VERSION} → ${config.url} | project=${config.defaultProject ?? '(none)'} | ${enabledTools(config).length} tools | read-only=${config.readOnly}`,
+    `v${VERSION} → ${config.url} | project=${config.defaultProject ?? '(none)'} | ${enabledTools(config).length} tools | writes=${config.readOnly ? 'off (read-only)' : config.enableWrites ? 'on' : 'off'}`,
   );
 
   if (config.transport === 'http') {

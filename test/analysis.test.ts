@@ -56,8 +56,9 @@ describe('sonar_run_analysis', () => {
       '/api/qualitygates/project_status': () => ({ projectStatus: { status: 'OK' } }),
     });
     const s = await connect({ fetch: fake.fetch, exec, env: { SONARQUBE_TOOLSETS: 'analysis', SONARQUBE_ANALYSIS_ROOTS: root } });
-    const r = await s.call('sonar_run_analysis', { projectDir: 'app', properties: { 'sonar.javascript.lcov.reportPaths': 'coverage/lcov.info' } });
+    const r = await s.call('sonar_run_analysis', { projectDir: 'app', properties: ['sonar.javascript.lcov.reportPaths=coverage/lcov.info'] });
 
+    assert.equal(r.status, 'finished');
     assert.equal(r.success, true);
     assert.equal(r.qualityGate, 'OK');
     assert.equal(r.scanner, 'docker');
@@ -77,11 +78,52 @@ describe('sonar_run_analysis', () => {
   it('reports scanner failures with output and a hint', async () => {
     const exec: ExecFn = async () => ({ code: 127, stdout: '', stderr: 'spawn sonar-scanner ENOENT', timedOut: false });
     const s = await connect({ fetch: fakeSonar({}).fetch, exec, env: { SONARQUBE_TOOLSETS: 'analysis', SONARQUBE_ANALYSIS_ROOTS: root, SONARQUBE_SCANNER: 'local' } });
-    const r = await s.call('sonar_run_analysis', { projectDir: project, wait: false });
+    const r = await s.call('sonar_run_analysis', { projectDir: project });
     assert.equal(r.success, false);
     assert.match(r.hint, /sonar-scanner was not found/);
     assert.match(r.output, /ENOENT/);
     assert.match(await s.callError('sonar_run_analysis', { projectDir: outside }), /outside the allowed roots/);
+    assert.match(await s.callError('sonar_run_analysis', { projectDir: project, properties: ['sonar.token=x'] }), /cannot be set/);
+    assert.match(await s.callError('sonar_run_analysis', { projectDir: project, properties: ['no-equals'] }), /key=value/);
+    await s.close();
+  });
+
+  it('answers before the client times out, sends progress, and finishes in the background', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const exec: ExecFn = async (_file, args) => {
+      if (args[0] === 'version') return { code: 1, stdout: '', stderr: '', timedOut: false };
+      await gate; // a scan that outlasts the first call
+      return { code: 0, stdout: 'More about the report processing at http://sonar.test/api/ce/task?id=T9', stderr: '', timedOut: false };
+    };
+    const fake = fakeSonar({ '/api/ce/task': () => ({ task: { status: 'SUCCESS', analysisId: 'A9' } }), '/api/qualitygates/project_status': () => ({ projectStatus: { status: 'ERROR' } }) });
+    const slowDir = join(root, 'slow');
+    mkdirSync(slowDir, { recursive: true });
+    const s = await connect({ fetch: fake.fetch, exec, env: { SONARQUBE_TOOLSETS: 'analysis', SONARQUBE_ANALYSIS_ROOTS: root } });
+
+    const progress: string[] = [];
+    const first = (await s.client.callTool(
+      { name: 'sonar_run_analysis', arguments: { projectDir: 'slow', waitSeconds: 6 } },
+      undefined,
+      { onprogress: (p) => progress.push(p.message ?? '') },
+    )) as { structuredContent: any };
+    assert.equal(first.structuredContent.status, 'running');
+    assert.equal(first.structuredContent.phase, 'scanning');
+    assert.match(progress[0] ?? '', /Scanning/);
+    const jobId = first.structuredContent.jobId as string;
+
+    const again = await s.call('sonar_run_analysis', { projectDir: 'slow', waitSeconds: 0 });
+    assert.equal(again.jobId, jobId, 'a second run of the same directory joins the running job');
+
+    const listed = await s.call('sonar_get_analysis_status');
+    assert.ok(listed.analyses.some((a: { jobId: string }) => a.jobId === jobId));
+
+    release();
+    const done = await s.call('sonar_get_analysis_status', { jobId, waitSeconds: 10 });
+    assert.equal(done.status, 'finished');
+    assert.equal(done.qualityGate, 'ERROR');
+    assert.equal(done.ceTaskId, 'T9');
+    assert.match(await s.callError('sonar_get_analysis_status', { jobId: 'missing' }), /Unknown jobId/);
     await s.close();
   });
 });

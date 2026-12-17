@@ -50,6 +50,7 @@ const EnvSchema = z.object({
   SONARQUBE_AUTH_SCHEME: z.enum(['bearer', 'basic']).default('bearer'),
   SONARQUBE_TOOLSETS: csv,
   SONARQUBE_READ_ONLY: bool('SONARQUBE_READ_ONLY'),
+  SONARQUBE_ENABLE_WRITES: bool('SONARQUBE_ENABLE_WRITES'),
   SONARQUBE_TIMEOUT_MS: int(30_000, 1_000, 600_000),
   SONARQUBE_LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
 
@@ -75,6 +76,8 @@ export interface Config {
   authScheme: 'bearer' | 'basic';
   toolsets: ReadonlySet<Toolset>;
   readOnly: boolean;
+  /** Opt-in for tools that change SonarQube state (issue status, hotspot review). */
+  enableWrites: boolean;
   timeoutMs: number;
   logLevel: 'debug' | 'info' | 'warn' | 'error';
   transport: 'stdio' | 'http';
@@ -150,6 +153,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     authScheme: e.SONARQUBE_AUTH_SCHEME,
     toolsets,
     readOnly: e.SONARQUBE_READ_ONLY,
+    enableWrites: e.SONARQUBE_ENABLE_WRITES && !e.SONARQUBE_READ_ONLY,
     timeoutMs: e.SONARQUBE_TIMEOUT_MS,
     logLevel: e.SONARQUBE_LOG_LEVEL,
     transport: e.SONARQUBE_TRANSPORT,

@@ -13,6 +13,7 @@ import {
   projectKey,
   pullRequest,
   resolveProject,
+  list,
 } from './common.ts';
 import { fetchMeasures } from './projects.ts';
 
@@ -30,7 +31,7 @@ export const getMeasures = defineTool({
   input: {
     projectKey,
     file: z.string().optional().describe('File path or component key. Omit for the whole project.'),
-    metrics: z.array(metricKey).min(1).max(75).default(['ncloc', 'coverage', 'duplicated_lines_density', 'violations', 'cognitive_complexity']),
+    metrics: list(metricKey, { min: 1, max: 75 }).default(['ncloc', 'coverage', 'duplicated_lines_density', 'violations', 'cognitive_complexity']),
     branch,
     pullRequest,
   },
@@ -58,7 +59,7 @@ export const findFiles = defineTool({
   input: {
     projectKey,
     metric: metricKey.default('uncovered_lines').describe('Metric to rank by (default uncovered_lines).'),
-    extraMetrics: z.array(metricKey).max(10).optional().describe('Additional metrics to return per file.'),
+    extraMetrics: list(metricKey, { max: 10 }).optional().describe('Additional metrics to return per file.'),
     order: z.enum(['worst', 'best']).default('worst'),
     branch,
     pullRequest,
@@ -109,7 +110,7 @@ export const metricsHistory = defineTool({
   annotations: READ_ONLY,
   input: {
     projectKey,
-    metrics: z.array(metricKey).min(1).max(15).default(['coverage', 'violations']),
+    metrics: list(metricKey, { min: 1, max: 15 }).default(['coverage', 'violations']),
     days: z.number().int().min(1).max(3650).default(30).describe('How far back to look.'),
     branch,
     pullRequest,

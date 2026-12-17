@@ -4,25 +4,35 @@ import { decodeCursor, encodeCursor, htmlToText } from '../src/tools/common.ts';
 import { connect, fakeSonar, reply } from './helpers.ts';
 
 describe('tool registry', () => {
-  it('exposes the default toolsets without analysis', async () => {
+  it('exposes the default toolsets without analysis or write tools', async () => {
     const s = await connect({ fetch: fakeSonar({}).fetch });
     const { tools } = await s.client.listTools();
     const names = tools.map((t) => t.name);
-    assert.equal(names.length, 15);
-    assert.ok(!names.includes('sonar_run_analysis'));
+    assert.equal(names.length, 14);
+    for (const hidden of ['sonar_run_analysis', 'sonar_change_issue_status', 'sonar_review_hotspot']) assert.ok(!names.includes(hidden), hidden);
     for (const t of tools) {
       assert.ok(t.description && t.description.length > 30, `${t.name} needs a useful description`);
       assert.ok(t.annotations?.title, `${t.name} needs a title`);
       assert.equal(typeof t.annotations?.readOnlyHint, 'boolean', `${t.name} needs readOnlyHint`);
     }
+    await s.close();
+  });
+
+  it('registers write tools only with SONARQUBE_ENABLE_WRITES=true', async () => {
+    const s = await connect({ fetch: fakeSonar({}).fetch, env: { SONARQUBE_ENABLE_WRITES: 'true' } });
+    const { tools } = await s.client.listTools();
+    assert.equal(tools.length, 16);
     assert.equal(tools.find((t) => t.name === 'sonar_change_issue_status')?.annotations?.readOnlyHint, false);
     await s.close();
+    const ro = await connect({ fetch: fakeSonar({}).fetch, env: { SONARQUBE_ENABLE_WRITES: 'true', SONARQUBE_READ_ONLY: 'true' } });
+    assert.equal((await ro.client.listTools()).tools.length, 14, 'read-only wins over enable-writes');
+    await ro.close();
   });
 
   it('hides write tools in read-only mode and filters by toolset', async () => {
     const s = await connect({ fetch: fakeSonar({}).fetch, env: { SONARQUBE_READ_ONLY: 'true', SONARQUBE_TOOLSETS: 'issues,hotspots,analysis' } });
     const names = (await s.client.listTools()).tools.map((t) => t.name).sort();
-    assert.deepEqual(names, ['sonar_get_hotspot', 'sonar_search_hotspots', 'sonar_search_issues']);
+    assert.deepEqual(names, ['sonar_get_analysis_status', 'sonar_get_hotspot', 'sonar_get_issue', 'sonar_search_hotspots', 'sonar_search_issues']);
     await s.close();
   });
 
@@ -164,13 +174,79 @@ describe('sonar_search_issues', () => {
   });
 });
 
+describe('issue flows and details', () => {
+  const taint = {
+    key: 'T1',
+    rule: 'jssecurity:S3649',
+    component: 'demo:src/db.ts',
+    line: 40,
+    message: 'Change this code to not construct SQL queries directly from user-controlled data.',
+    impacts: [{ softwareQuality: 'SECURITY', severity: 'BLOCKER' }],
+    issueStatus: 'OPEN',
+    flows: [
+      {
+        type: 'DATA',
+        locations: [
+          { component: 'demo:src/db.ts', textRange: { startLine: 40 }, msg: 'sink: query' },
+          { component: 'demo:src/routes.ts', textRange: { startLine: 12 }, msg: 'source: req.query.id' },
+        ],
+      },
+      { locations: [] },
+    ],
+    comments: [{ login: 'ana', markdown: 'needs a prepared statement', createdAt: '2026-12-01' }],
+  };
+
+  it('returns data-flow steps with search results, so agents see where the data comes from', async () => {
+    const s = await connect({ fetch: fakeSonar({ '/api/issues/search': () => ({ total: 1, issues: [taint] }) }).fetch });
+    const r = await s.call('sonar_search_issues');
+    assert.deepEqual(r.issues[0].flows, [
+      { type: 'DATA', steps: [{ file: 'src/db.ts', line: 40, message: 'sink: query' }, { file: 'src/routes.ts', line: 12, message: 'source: req.query.id' }] },
+    ]);
+    await s.close();
+  });
+
+  it('sonar_get_issue adds comments and status history', async () => {
+    const fake = fakeSonar({
+      '/api/issues/search': () => ({ total: 1, issues: [taint] }),
+      '/api/issues/changelog': () => ({ changelog: [{ user: 'bob', creationDate: '2026-12-02', diffs: [{ key: 'status', oldValue: 'OPEN', newValue: 'CONFIRMED' }] }] }),
+    });
+    const s = await connect({ fetch: fake.fetch });
+    const r = await s.call('sonar_get_issue', { issueKey: 'T1', pullRequest: 42 });
+    assert.equal(fake.last('/api/issues/search')!.params.get('pullRequest'), '42', 'numeric PR ids are accepted');
+    assert.equal(fake.last('/api/issues/search')!.params.get('additionalFields'), 'comments');
+    assert.equal(r.flows[0].steps[1].file, 'src/routes.ts');
+    assert.deepEqual(r.comments, [{ by: 'ana', at: '2026-12-01', text: 'needs a prepared statement' }]);
+    assert.deepEqual(r.history, [{ at: '2026-12-02', by: 'bob', changes: ['status: OPEN → CONFIRMED'] }]);
+    await s.close();
+  });
+
+  it('reports a missing issue clearly', async () => {
+    const s = await connect({ fetch: fakeSonar({ '/api/issues/search': () => ({ total: 0, issues: [] }), '/api/issues/changelog': () => ({ changelog: [] }) }).fetch });
+    assert.match(await s.callError('sonar_get_issue', { issueKey: 'NOPE' }), /Issue NOPE not found/);
+    await s.close();
+  });
+});
+
+describe('input tolerance', () => {
+  it('accepts arrays sent as JSON strings', async () => {
+    const fake = fakeSonar({ '/api/issues/search': () => ({ total: 0, issues: [] }) });
+    const s = await connect({ fetch: fake.fetch });
+    await s.call('sonar_search_issues', { severities: '["HIGH","BLOCKER"]', files: '["src/a.ts"]' });
+    const p = fake.last('/api/issues/search')!.params;
+    assert.equal(p.get('impactSeverities'), 'HIGH,BLOCKER');
+    assert.equal(p.get('componentKeys'), 'demo:src/a.ts');
+    assert.match(await s.callError('sonar_search_issues', { severities: '["NOPE"]' }), /severities/);
+    await s.close();
+  });
+});
+
 describe('sonar_change_issue_status', () => {
   it('transitions and comments each issue and reports failures', async () => {
     const fake = fakeSonar({
       'POST /api/issues/do_transition': (p) => (p.get('issue') === 'BAD' ? reply(400, { errors: [{ msg: 'Transition not allowed' }] }) : { issue: {} }),
       'POST /api/issues/add_comment': () => ({ issue: {} }),
     });
-    const s = await connect({ fetch: fake.fetch });
+    const s = await connect({ fetch: fake.fetch, env: { SONARQUBE_ENABLE_WRITES: 'true' } });
     const r = await s.call('sonar_change_issue_status', { issueKeys: ['A', 'BAD'], transition: 'accept', comment: 'Intentional: legacy API' });
     assert.equal(r.succeeded, 1);
     assert.equal(r.failed, 1);
@@ -203,7 +279,7 @@ describe('hotspots', () => {
       }),
       'POST /api/hotspots/change_status': () => undefined,
     });
-    const s = await connect({ fetch: fake.fetch });
+    const s = await connect({ fetch: fake.fetch, env: { SONARQUBE_ENABLE_WRITES: 'true' } });
     const list = await s.call('sonar_search_hotspots', { files: ['src/db.ts'] });
     assert.equal(fake.last('/api/hotspots/search')!.params.get('files'), 'src/db.ts');
     assert.equal(list.hotspots[0].category, 'sql-injection');

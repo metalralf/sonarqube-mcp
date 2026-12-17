@@ -13,16 +13,28 @@ export interface ToolContext {
   exec: ExecFn;
 }
 
+/** Per-call facilities from the MCP request: cancellation and progress reporting. */
+export interface CallExtra {
+  signal: AbortSignal;
+  /** Sends a progress notification if the client asked for them (no-op otherwise). */
+  progress(progress: number, message?: string, total?: number): Promise<void>;
+}
+
+export const NO_EXTRA: CallExtra = { signal: new AbortController().signal, progress: async () => {} };
+
 export interface ToolDefinition<Shape extends z.ZodRawShape = z.ZodRawShape> {
   name: string;
   title: string;
   description: string;
   toolset: Toolset;
-  /** Tools that change state in SonarQube or on disk. Hidden when SONARQUBE_READ_ONLY=true. */
+  /**
+   * Tools that change state. SonarQube-changing tools need SONARQUBE_ENABLE_WRITES=true;
+   * every write tool is hidden when SONARQUBE_READ_ONLY=true.
+   */
   write?: boolean;
   annotations?: ToolAnnotations;
   input: Shape;
-  handler: (args: z.output<z.ZodObject<Shape>>, ctx: ToolContext) => Promise<Record<string, unknown>>;
+  handler: (args: z.output<z.ZodObject<Shape>>, ctx: ToolContext, extra: CallExtra) => Promise<Record<string, unknown>>;
 }
 
 /** Identity helper that keeps the handler's argument type tied to its input shape. */
@@ -44,7 +56,33 @@ export const projectKey = z
   .describe('Project key. Defaults to SONARQUBE_PROJECT when omitted. Use sonar_list_projects to discover keys.');
 
 export const branch = z.string().min(1).optional().describe('Branch name. Omit for the main branch. Not combinable with pullRequest.');
-export const pullRequest = z.string().min(1).optional().describe('Pull request ID. Not combinable with branch.');
+// Some clients send numeric-looking IDs as numbers.
+export const pullRequest = z
+  .preprocess((v) => (typeof v === 'number' ? String(v) : v), z.string().min(1))
+  .optional()
+  .describe('Pull request ID. Not combinable with branch.');
+
+/**
+ * An array parameter that also accepts the JSON-encoded string some clients send
+ * (e.g. '["a","b"]'). The published JSON Schema is still a plain array.
+ */
+export function list<T extends z.ZodType>(item: T, bounds: { min?: number; max?: number } = {}) {
+  let arr = z.array(item);
+  if (bounds.min !== undefined) arr = arr.min(bounds.min);
+  if (bounds.max !== undefined) arr = arr.max(bounds.max);
+  return z.preprocess((v) => {
+    if (typeof v !== 'string') return v;
+    const t = v.trim();
+    if (t.startsWith('[')) {
+      try {
+        return JSON.parse(t) as unknown;
+      } catch {
+        return v;
+      }
+    }
+    return v;
+  }, arr);
+}
 
 export const cursor = z.string().optional().describe('Opaque cursor from a previous response (nextCursor) to fetch the next page.');
 export const pageSize = (def: number, max = 100) =>

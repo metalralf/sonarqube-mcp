@@ -60,7 +60,7 @@ Try it interactively with the MCP Inspector: `npm run build && npm run inspect`.
 
 ## Tools
 
-15 tools by default, grouped into toolsets. Every tool declares MCP annotations (`readOnlyHint`, etc.), returns compact JSON as both text and `structuredContent`, and list tools page with an opaque `nextCursor`.
+14 read-only tools by default, grouped into toolsets; write tools are opt-in. Every tool declares MCP annotations (`readOnlyHint`, etc.), returns compact JSON as both text and `structuredContent`, and list tools page with an opaque `nextCursor`.
 
 | Toolset | Tool | What it does |
 |---|---|---|
@@ -68,7 +68,8 @@ Try it interactively with the MCP Inspector: `npm run build && npm run inspect`.
 | `projects` | `sonar_list_projects` | Find project keys |
 | | `sonar_project_health` | Quality gate + failing conditions, key metrics, open issues by quality/severity, hotspots to review, last analysis |
 | | `sonar_list_branches` | Branches and pull requests with quality gate status |
-| `issues` | `sonar_search_issues` | Filter by file, software quality, severity, status, rule, tag, new code; optional summary counts |
+| `issues` | `sonar_search_issues` | Filter by file, software quality, severity, status, rule, tag, new code; data-flow steps; optional summary counts |
+| | `sonar_get_issue` | One issue in full: data flow (where tainted or null data comes from), comments, status history |
 | | `sonar_change_issue_status` ✎ | Transition (accept, falsepositive, reopen…) and/or comment on up to 50 issues |
 | `hotspots` | `sonar_search_hotspots` | Hotspots to review / reviewed |
 | | `sonar_get_hotspot` | Location, rule, data flow, comments |
@@ -79,9 +80,12 @@ Try it interactively with the MCP Inspector: `npm run build && npm run inspect`.
 | `measures` | `sonar_get_measures` | Any metrics for a project or file |
 | | `sonar_find_files` | Rank files by a metric, worst first (uncovered lines, coverage, complexity, duplication, issues…) |
 | | `sonar_metrics_history` | Metric trend across analyses |
-| `analysis` *(opt-in)* | `sonar_run_analysis` ✎ | Run SonarScanner on a local directory, wait for processing, return the quality gate |
+| `analysis` *(opt-in)* | `sonar_run_analysis` ✎ | Run SonarScanner on a local directory, wait for processing, return the quality gate. Long scans continue in the background and return a `jobId` before the client's request timeout |
+| | `sonar_get_analysis_status` | Wait for or check a background analysis |
 
-✎ = changes state; hidden when `SONARQUBE_READ_ONLY=true`.
+✎ = changes state. Issue and hotspot changes appear only with `SONARQUBE_ENABLE_WRITES=true`; `SONARQUBE_READ_ONLY=true` hides every ✎ tool. Tools that are switched off are not registered at all, so agents never try them.
+
+The whole default tool list costs about 4.3k tokens of context; CI fails if it grows past budget, if the published schemas change unexpectedly, or if they use JSON Schema features that stricter clients (Gemini, OpenAI strict mode) reject. Array parameters also accept JSON-encoded strings and pull request IDs may be numbers, since some clients send them that way.
 
 ### Prompts
 
@@ -97,11 +101,13 @@ All configuration is through environment variables and is validated at startup; 
 | `SONARQUBE_TOKEN` | — | User token. Without it requests are anonymous (public projects only) |
 | `SONARQUBE_ORG` | — | SonarQube Cloud organization (`SONARQUBE_ORGANIZATION` also accepted) |
 | `SONARQUBE_PROJECT` | — | Default `projectKey` |
-| `SONARQUBE_AUTH_SCHEME` | `bearer` | `bearer`, or `basic` for very old servers |
+| `SONARQUBE_AUTH_SCHEME` | `bearer` | `bearer` (falls back to Basic automatically for SonarQube before 10.0) or `basic` |
 | `SONARQUBE_TOOLSETS` | all but `analysis` | Comma-separated: `system,projects,issues,hotspots,rules,code,measures,analysis` |
-| `SONARQUBE_READ_ONLY` | `false` | Hide tools that change state |
+| `SONARQUBE_ENABLE_WRITES` | `false` | Register tools that change SonarQube (issue transitions and comments, hotspot reviews) |
+| `SONARQUBE_READ_ONLY` | `false` | Hide every tool that changes state, overriding the above |
 | `SONARQUBE_TIMEOUT_MS` | `30000` | Per-request timeout (GETs are retried on 429/5xx) |
 | `SONARQUBE_LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` (logs go to stderr) |
+| `NODE_EXTRA_CA_CERTS` | — | Path to a PEM bundle for a SonarQube behind a corporate or self-signed CA (standard Node.js variable) |
 
 ### Local analysis (opt-in)
 
@@ -126,8 +132,12 @@ Run one server for a team, or behind your platform's gateway:
 | `SONARQUBE_HTTP_HOST` / `_PORT` | `127.0.0.1` / `8080` | Bind address |
 | `SONARQUBE_MCP_AUTH_TOKEN` | — | **Required.** Clients send `Authorization: Bearer <token>` |
 | `SONARQUBE_HTTP_ALLOWED_HOSTS` | loopback names when bound to loopback | Accepted `Host` headers (DNS-rebinding protection) |
-| `SONARQUBE_HTTP_ALLOWED_ORIGINS` | loopback origins when bound to loopback | Accepted browser `Origin`s |
+| `SONARQUBE_HTTP_ALLOWED_ORIGINS` | see below | Accepted `Origin` headers; when set, only these (plus loopback) are accepted |
 | `SONARQUBE_HTTP_ALLOW_NO_AUTH` | `false` | Skip auth; only allowed on a loopback bind |
+
+Origin policy: loopback origins are always accepted. On a loopback bind with no allowlist, nothing else is. On a public bind with bearer auth and no allowlist, any origin is accepted, because a web page would still need the token and desktop clients (Electron apps, IDE webviews) send their own origins.
+
+Clients can ask for fewer tools per request with `X-Sonarqube-Toolsets: issues,rules` and `X-Sonarqube-Read-Only: true`. These headers only narrow what the server offers; they can't widen it.
 
 The HTTP server is stateless (no sessions), so it scales horizontally. `GET /healthz` is unauthenticated. Terminate TLS in front of it.
 
@@ -142,10 +152,12 @@ Kubernetes: `helm install sonarqube-mcp ./charts/sonarqube-mcp --set sonarqubeUr
 ## Migrating from 1.x
 
 - The custom REST API (`POST /tools/:name`) is gone; HTTP mode now speaks real MCP at `/mcp` and requires a bearer token.
-- 43 overlapping tools became 15 focused ones. Rough mapping: `sonar_summary`/`sonar_project_report`/`sonar_quality_gate`/`sonar_analysis_status` → `sonar_project_health`; `sonar_issues`/`sonar_new_issues*`/`sonar_issues_summary`/`sonar_file_issues` → `sonar_search_issues`; `sonar_set_issue_status`/`sonar_issues_bulk_transition` → `sonar_change_issue_status`; `sonar_coverage_files`/`sonar_worst_metrics`/`sonar_search_duplicated_files` → `sonar_find_files`; `sonar_source`/`sonar_scm_info`/`sonar_file_coverage_details` → `sonar_get_source`; `sonar_ping` → `sonar_server_info`. `sonar_raw` and `sonar_call_multiple` were removed.
+- 43 overlapping tools became 18 focused ones (14 read-only tools by default). Rough mapping: `sonar_summary`/`sonar_project_report`/`sonar_quality_gate`/`sonar_analysis_status` → `sonar_project_health`; `sonar_issues`/`sonar_new_issues*`/`sonar_issues_summary`/`sonar_file_issues` → `sonar_search_issues`; `sonar_set_issue_status`/`sonar_issues_bulk_transition` → `sonar_change_issue_status`; `sonar_coverage_files`/`sonar_worst_metrics`/`sonar_search_duplicated_files` → `sonar_find_files`; `sonar_source`/`sonar_scm_info`/`sonar_file_coverage_details` → `sonar_get_source`; `sonar_ping` → `sonar_server_info`. `sonar_raw` and `sonar_call_multiple` were removed.
 - Issues use the Clean Code taxonomy: filter by `softwareQualities` and impact `severities` (`BLOCKER…INFO`); use the `accept` transition instead of `wontfix`.
 - Renamed variables: `SONARQUBE_API_TIMEOUT` → `SONARQUBE_TIMEOUT_MS`, `SONARQUBE_DOCKER_IMAGE` → `SONARQUBE_SCANNER_IMAGE`, `SONARQUBE_DISABLE_DOCKER=true` → `SONARQUBE_SCANNER=local`. Removed: `SONARQUBE_DOCKER_FLAGS`, `SONARQUBE_DOCKER_MOUNT_PATH`, `SONARQUBE_SOURCE_CONTEXT`.
-- Default auth scheme is now `bearer`.
+- Default auth scheme is now `bearer`, with an automatic fallback to Basic for SonarQube before 10.0.
+- Tools that change SonarQube are opt-in: set `SONARQUBE_ENABLE_WRITES=true`.
+- `sonar_run_analysis` takes `properties` as a list of `key=value` strings and may return a `jobId` for long scans.
 
 ## Releases
 

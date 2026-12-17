@@ -16,6 +16,7 @@ import {
   projectKey,
   pullRequest,
   resolveProject,
+  list,
 } from './common.ts';
 
 interface ApiHotspot {
@@ -44,7 +45,7 @@ export const searchHotspots = defineTool({
     pullRequest,
     status: z.enum(['TO_REVIEW', 'REVIEWED']).default('TO_REVIEW'),
     resolution: z.enum(['FIXED', 'SAFE', 'ACKNOWLEDGED']).optional().describe('Only with status REVIEWED.'),
-    files: z.array(file).max(50).optional(),
+    files: list(file, { max: 50 }).optional(),
     newCodeOnly: z.boolean().optional(),
     cursor,
     pageSize: pageSize(25),

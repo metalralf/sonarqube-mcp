@@ -28,6 +28,7 @@ export const serverInfo = defineTool({
       defaultProject: ctx.config.defaultProject ?? null,
       toolsets: [...ctx.config.toolsets],
       readOnly: ctx.config.readOnly,
+      writesEnabled: ctx.config.enableWrites,
       ...(warnings.length ? { warnings } : {}),
     };
   },

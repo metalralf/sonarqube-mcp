@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { Logger } from '../logger.ts';
 import { silentLogger } from '../logger.ts';
 
@@ -32,6 +33,14 @@ export class SonarApiError extends Error {
 
 const RETRYABLE = new Set([429, 502, 503, 504]);
 
+/**
+ * SonarQube before 10.0 only accepts tokens as the Basic-auth user name. When a Bearer request
+ * gets a 401 we retry once with Basic and remember what worked for this server and token, so a
+ * client built per HTTP request does not pay the extra round trip again.
+ */
+const schemeMemory = new Map<string, 'bearer' | 'basic'>();
+const memoryKey = (url: string, token: string) => `${url}|${createHash('sha256').update(token).digest('hex').slice(0, 16)}`;
+
 function hintFor(status: number, path: string): string | undefined {
   if (status === 401) return 'The SonarQube token is missing, invalid or expired. Create a user token (My Account → Security) and set SONARQUBE_TOKEN.';
   if (status === 403 && path.startsWith('/api/hotspots'))
@@ -58,7 +67,8 @@ export class SonarClient {
   readonly baseUrl: string;
   readonly organization: string | undefined;
   readonly #token: string | undefined;
-  readonly #scheme: 'bearer' | 'basic';
+  #scheme: 'bearer' | 'basic';
+  readonly #schemeFixed: boolean;
   readonly #timeoutMs: number;
   readonly #retries: number;
   readonly #fetch: typeof fetch;
@@ -69,7 +79,9 @@ export class SonarClient {
     this.baseUrl = opts.url.replace(/\/+$/, '');
     this.organization = opts.organization;
     this.#token = opts.token;
-    this.#scheme = opts.authScheme ?? 'bearer';
+    // "basic" is used as-is; "bearer" (the default) may fall back to basic for old servers.
+    this.#schemeFixed = opts.authScheme === 'basic';
+    this.#scheme = this.#schemeFixed ? 'basic' : opts.token ? (schemeMemory.get(memoryKey(this.baseUrl, opts.token)) ?? 'bearer') : 'bearer';
     this.#timeoutMs = opts.timeoutMs ?? 30_000;
     this.#retries = opts.retries ?? 2;
     this.#fetch = opts.fetch ?? globalThis.fetch;
@@ -108,7 +120,7 @@ export class SonarClient {
     // Without a token requests go out anonymously, which is enough for public projects (e.g. on SonarQube Cloud).
     const query = encodeParams(params);
     const url = method === 'GET' && [...query].length ? `${this.baseUrl}${path}?${query}` : `${this.baseUrl}${path}`;
-    const headers = this.#headers(auth);
+    let headers = this.#headers(auth);
     let body: string | undefined;
     if (method === 'POST') {
       headers['content-type'] = 'application/x-www-form-urlencoded';
@@ -118,6 +130,7 @@ export class SonarClient {
     // Only GETs are retried: a POST transition that timed out may already have been applied.
     const attempts = method === 'GET' ? this.#retries + 1 : 1;
     let lastError: unknown;
+    let triedBasic = false;
     for (let attempt = 1; attempt <= attempts; attempt++) {
       let res: Response;
       try {
@@ -139,6 +152,18 @@ export class SonarClient {
         await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? Math.min(retryAfter * 1000, 10_000) : backoff(attempt));
         continue;
       }
+
+      if (res.status === 401 && auth && this.#token && this.#scheme === 'bearer' && !this.#schemeFixed && !triedBasic) {
+        await res.body?.cancel();
+        triedBasic = true;
+        this.#scheme = 'basic';
+        headers = { ...this.#headers(auth), ...(headers['content-type'] ? { 'content-type': headers['content-type'] } : {}) };
+        this.#log.info('Bearer token rejected; retrying with Basic auth (SonarQube before 10.0).');
+        attempt--; // the fallback does not use up a retry
+        continue;
+      }
+      if (triedBasic && res.ok && this.#token) schemeMemory.set(memoryKey(this.baseUrl, this.#token), 'basic');
+      if (triedBasic && res.status === 401) this.#scheme = 'bearer'; // neither worked: the token itself is bad
 
       const text = await res.text();
       if (!res.ok) {
