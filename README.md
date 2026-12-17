@@ -1,5 +1,7 @@
 # sonarqube-mcp
 
+[![CI](https://github.com/metalralf/sonarqube-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/metalralf/sonarqube-mcp/actions/workflows/ci.yml)
+
 An MCP server that exposes SonarQube data as AI agent tools. **43 tools** — the most comprehensive SonarQube MCP implementation available. Covers projects, issues, quality gates, hotspots, coverage, SCM, webhooks, metrics history, worst-metric ranking, project introspection, and composite workflow tools.
 
 *Dogfooding: this project is checked via its own tools.*
@@ -446,3 +448,7 @@ Choose official if you need inline code analysis, IDE integration, or run on Clo
 ## Compatibility
 
 Works with all SonarQube editions. `sonar_list_pull_requests` requires Developer Edition+.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
