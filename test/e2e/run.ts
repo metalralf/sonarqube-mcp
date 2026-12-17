@@ -61,6 +61,14 @@ await call('sonar_get_measures');
 for (const metric of ['uncovered_lines', 'coverage', 'cognitive_complexity', 'duplicated_lines_density']) await call('sonar_find_files', { metric, pageSize: 3 });
 await call('sonar_metrics_history', { days: 2 });
 
+// Print every open issue in this repository's own code, so CI logs show what to fix.
+const own = (await client.callTool({ name: 'sonar_search_issues', arguments: { pageSize: 100 } })) as CallToolResult;
+if (!own.isError) {
+  const list = (own.structuredContent as { issues: { rule: string; file: string; line?: number; message: string; impacts?: string[] }[] }).issues;
+  console.log(`\nOpen issues in this repository (${list.length}):`);
+  for (const i of list) console.log(`  ${i.file}:${i.line ?? '-'} ${i.rule} [${(i.impacts ?? []).join(',')}] ${i.message}`);
+}
+
 await client.close();
 if (failures) {
   console.error(`\n${failures} tool call(s) failed`);
